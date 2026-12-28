@@ -25,6 +25,11 @@ Run `.\.venv\Scripts\python.exe -m src.models.train_model_a` to reproduce the
 [Model A report](docs/MODEL_A_REPORT.md) and local model and metrics artifacts.
 This command includes the final test evaluation. Keep future tuning on validation.
 
+With the local Model A artifact present, run `python -m src.risk.model_b`
+to replay [experimental Model B and alerts](docs/MODEL_B_REPORT.md).
+This writes the labeled risk model and metrics to ignored artifacts.
+Independent production failure logs are still needed.
+
 ## Repository map
 
 - `configs/config.yaml` holds dataset, chronological split and future policy settings.

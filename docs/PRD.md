@@ -27,8 +27,8 @@ comparable evaluation protocol. A shift in inputs or predictions alone cannot
 establish either concept drift or degraded performance. Error can also rise
 because difficult hours become more common.
 
-Model B is reserved for experiments. Its design and evaluation protocol are
-unspecified. Any future comparison must use time-safe features and the same
+Model B is experimental. The [replay protocol](MODEL_B_REPORT.md) evaluates
+next-window risk. Any future comparison must use time-safe features and the same
 held-out period. A difference between models cannot establish concept drift or
 justify automatic promotion.
 
