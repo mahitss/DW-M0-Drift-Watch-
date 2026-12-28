@@ -2,7 +2,8 @@
 
 CPU-only research foundation for monitoring hourly bike demand predictions.
 The pipeline downloads UCI hourly data, validates it and splits rows chronologically.
-Model A compares rolling hourly demand regressors. Drift detection and serving remain future work.
+Model A compares rolling hourly demand regressors. Run
+`python -m src.drift.experiments` for the [Train-only drift and anomaly controls](docs/DRIFT_ENGINE_REPORT.md).
 
 ## Local setup
 
