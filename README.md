@@ -7,11 +7,14 @@ Model A compares rolling hourly demand regressors. Run
 
 ## Local setup
 
-From the repository root with Python 3.10+ in PowerShell, run
+For the [v1.0.0 release candidate](docs/RELEASE_REPORT.md), use Python 3.12
+from the repository root. The lock covers core, dashboard, API and test packages.
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[app]"
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --require-hashes -r requirements.lock
+.\.venv\Scripts\python.exe -m pip install --no-deps --no-build-isolation .
+.\.venv\Scripts\python.exe -m pip check
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
@@ -27,10 +30,35 @@ Run `.\.venv\Scripts\python.exe -m src.models.train_model_a` to reproduce the
 [Model A report](docs/MODEL_A_REPORT.md) and local model and metrics artifacts.
 This command includes the final test evaluation. Keep future tuning on validation.
 
-With the local Model A artifact present, run `python -m src.risk.model_b`
+With the local Model A artifact present, run `.\.venv\Scripts\python.exe -m src.risk.model_b`
 to replay [experimental Model B and alerts](docs/MODEL_B_REPORT.md).
 This writes the labeled risk model and metrics to ignored artifacts.
 Independent production failure logs are still needed.
+
+## Docker Compose quickstart
+
+Run from the repository root with Docker's Linux engine. Build the shared CPU
+image once. If the trusted CSV, models and metrics are already present, skip
+the three generation commands. They replace local data and artifacts.
+
+```sh
+docker compose build api
+docker compose run --rm api python -m src.data.ingest
+docker compose run --rm api python -m src.models.train_model_a
+docker compose run --rm api python -m src.risk.model_b
+docker compose up -d --wait
+```
+
+Open the [dashboard](http://127.0.0.1:8501) or [API docs](http://127.0.0.1:8000/docs).
+Check [health](http://127.0.0.1:8000/health) for missing artifacts. Stop with
+`docker compose down`. The host data and artifacts directories persist, including
+SQLite at `artifacts/driftwatch.db`. On Linux create both directories with write
+access for container UID 1000 before generation. Generated reports inside one-off
+containers are temporary. Use local commands to refresh tracked reports.
+
+Keep this unauthenticated service local. Model B is **EXPERIMENTAL**.
+For PostgreSQL, install a compatible driver in a derived image and supply its
+SQLAlchemy `DATABASE_URL` at runtime. PostgreSQL remains unverified.
 
 ## Repository map
 
