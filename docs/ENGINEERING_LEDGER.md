@@ -25,9 +25,17 @@
 - Select by validation MAE and retain the training fit for one test evaluation.
 - See [Model A report](MODEL_A_REPORT.md) for results and timing assumptions.
 
-## DW-M003 | Drift and anomaly detection
+## DW-M003 | APPROVED (ea12e09)
 
 - Created `feat/dw-m003-drift-engine` from merged main efa0168.
 - Implemented batch BH correction, residual window comparisons, quality rules
   and a Train-only Isolation Forest. All 49 tests passed.
 - See [controlled experiments](DRIFT_ENGINE_REPORT.md) for outcomes and limits.
+
+## DW-M004 | Experimental Model B and alert simulation
+
+- Branch `feat/dw-m004-model-b-alerts` starts at merged main e478271.
+- Added window monitoring, next-window risk, local explanations and stateful alerts.
+- All 64 tests passed. Two runs reproduced identical metrics JSON.
+- [Replay results](MODEL_B_REPORT.md) show persistent warnings on unmodified
+  data. Independent failure logs and operational calibration remain outstanding.
