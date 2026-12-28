@@ -40,10 +40,22 @@
 - [Replay results](MODEL_B_REPORT.md) show persistent warnings on unmodified
   data. Independent failure logs and operational calibration remain outstanding.
 
-## DW-M005 | Local API, storage and dashboard
+## DW-M005 | APPROVED (0d724bd)
 
 - Branch `feat/dw-m005-backend-dashboard` starts at merged main 0e054f2.
 - Eight API operations, four SQLAlchemy tables and five Streamlit tabs.
 - All 78 tests passed with the local models. The dashboard smoke test exercised
   a real replay and acknowledged its alert through a temporary SQLite database.
 - See the [service guide](BACKEND_DASHBOARD_REPORT.md). Model B remains experimental.
+
+## DW-M006 | Release certification
+
+- Branch `feat/dw-m006-release-certification` starts at main 3c435b9.
+- Packaging revision 3de4912 adds a hash-locked Python 3.12 stack, shared
+  CPU image, Compose services and CI for main pushes and pull requests.
+- Windows and Linux each passed 78 tests with artifacts. The image without
+  artifacts passed 77 with the real replay skipped. Compose health, labeled
+  inference and SQLite persistence across API restart passed locally.
+- [EOS v1.0 release report](RELEASE_REPORT.md) assigns Level 3 to the
+  v1.0.0 candidate. Model B remains EXPERIMENTAL. Hosted CI, browser E2E,
+  PostgreSQL and production readiness remain unverified. No tag or publication.
