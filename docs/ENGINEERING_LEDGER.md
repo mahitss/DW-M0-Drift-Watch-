@@ -9,7 +9,7 @@
   pure validation functions, synthetic tests and the initial PRD.
 - Real dataset ingestion and empirical evaluation remain outside this milestone.
 
-## DW-M001.2 | Implemented
+## DW-M001.2 | APPROVED (8660407)
 
 - Branch `feat/dw-m001-2-dataset` starts at 93c3bde.
 - Acquired UCI 275 from the official ZIP. See the [dataset report](DATASET_REPORT.md)
@@ -17,3 +17,10 @@
 - Freeze chronological 70/15/15 by observed rows. Round train and validation down
   separately and assign the remainder to test. Preserve missing hours as gaps.
 - All 28 tests passed. No training or feature engineering performed.
+
+## DW-M002 | Model A baselines
+
+- Branch `feat/dw-m002-model-a` starts at 8660407.
+- Compare weather and calendar inputs with exact historical demand offsets.
+- Select by validation MAE and retain the training fit for one test evaluation.
+- See [Model A report](MODEL_A_REPORT.md) for results and timing assumptions.

@@ -34,4 +34,5 @@ justify automatic promotion.
 
 Acquisition, validation and chronological splitting are implemented. See the
 [dataset report](DATASET_REPORT.md). The drift policy remains untested.
-No models or detectors have been built.
+The [Model A report](MODEL_A_REPORT.md) covers the initial rolling nowcast.
+No drift detectors have been built.
