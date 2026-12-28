@@ -2,7 +2,7 @@
 
 CPU-only research foundation for monitoring hourly bike demand predictions.
 The pipeline downloads UCI hourly data, validates it and splits rows chronologically.
-No training, drift detection or serving is implemented.
+Model A compares rolling hourly demand regressors. Drift detection and serving remain future work.
 
 ## Local setup
 
@@ -20,6 +20,10 @@ Run `.\.venv\Scripts\python.exe -m src.data.ingest` to refresh the local CSV,
 metadata and [dataset report](docs/DATASET_REPORT.md) from UCI's official ZIP.
 Use `src.data.split.chronological_split` for in-memory partitions.
 
+Run `.\.venv\Scripts\python.exe -m src.models.train_model_a` to reproduce the
+[Model A report](docs/MODEL_A_REPORT.md) and local model and metrics artifacts.
+This command includes the final test evaluation. Keep future tuning on validation.
+
 ## Repository map
 
 - `configs/config.yaml` holds dataset, chronological split and future policy settings.
@@ -27,7 +31,8 @@ Use `src.data.split.chronological_split` for in-memory partitions.
   Callers supply a logical schema, pass the configured leakage exclusions to
   `validate_features` and unpack timestamp_cols into `validate_chronology`.
   Keep the target out of candidate features separately.
-- Other `src` packages reserve space for future reusable logic.
+- `src/features/engineer.py` builds calendar, weather and exact hourly lag inputs.
+- `src/models/` contains the seasonal estimator and Model A comparison.
 - `tests/` contains the validation suite. `docs/` holds the PRD and engineering ledger.
 - `backend/`, `dashboard/` and `notebooks/` are empty scaffolds.
 - Keep raw files in ignored `data/` at the root and generated outputs in `artifacts/`.
