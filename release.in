@@ -1,0 +1,18 @@
+# Preserve the trained artifact stack for Python 3.12. Resolve alongside .[app].
+numpy==2.3.3
+pandas==2.2.3
+scikit-learn==1.8.0
+scipy==1.17.1
+joblib==1.5.2
+threadpoolctl==3.6.0
+pyyaml==6.0.2
+pytest==8.3.3
+fastapi==0.170.0
+streamlit==1.69.0
+plotly==6.9.0
+uvicorn==0.58.0
+pydantic==2.14.4
+sqlalchemy==2.0.36
+httpx==0.28.1
+setuptools
+wheel
