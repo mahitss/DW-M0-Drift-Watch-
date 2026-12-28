@@ -1,8 +1,8 @@
 # DriftWatch
 
 CPU-only research foundation for monitoring hourly bike demand predictions.
-The current implementation checks in-memory pandas frames. It does no downloading,
-training, drift detection or serving.
+The pipeline downloads UCI hourly data, validates it and splits rows chronologically.
+No training, drift detection or serving is implemented.
 
 ## Local setup
 
@@ -15,6 +15,10 @@ python -m venv .venv
 ```
 
 Tests use synthetic rows. Optional groups ml, monitoring and app are unnecessary.
+
+Run `.\.venv\Scripts\python.exe -m src.data.ingest` to refresh the local CSV,
+metadata and [dataset report](docs/DATASET_REPORT.md) from UCI's official ZIP.
+Use `src.data.split.chronological_split` for in-memory partitions.
 
 ## Repository map
 

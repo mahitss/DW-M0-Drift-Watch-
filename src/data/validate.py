@@ -72,3 +72,19 @@ def validate_chronology(frame: pd.DataFrame, date_col: str, hour_col: str) -> No
         raise ValueError("Expected dates without a time component")
     if not pd.MultiIndex.from_arrays([days, hours]).is_monotonic_increasing:
         raise ValueError("Rows are out of chronological order")
+
+
+def hourly_timestamps(frame: pd.DataFrame) -> pd.DatetimeIndex:
+    """Build ordered hourly labels without sorting or changing the source."""
+    validate_chronology(frame, "dteday", "hr")
+    days = pd.to_datetime(frame["dteday"], format="%Y-%m-%d")
+    return pd.DatetimeIndex(days + pd.to_timedelta(frame["hr"], unit="h"))
+
+
+def missing_hours(frame: pd.DataFrame) -> pd.DatetimeIndex:
+    """Return every absent UCI calendar slot, including either timeline edge."""
+    observed = hourly_timestamps(frame)
+    expected = pd.date_range("2011-01-01", "2012-12-31 23:00", freq="h")
+    if observed[0] < expected[0] or observed[-1] > expected[-1]:
+        raise ValueError("Expected observations within 2011-2012")
+    return expected.difference(observed)

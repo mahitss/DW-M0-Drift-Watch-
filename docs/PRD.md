@@ -32,5 +32,6 @@ unspecified. Any future comparison must use time-safe features and the same
 held-out period. A difference between models cannot establish concept drift or
 justify automatic promotion.
 
-Only dataset validation is implemented. The split and drift policy are configuration
-values. No models, detectors, thresholds validated on data or results exist.
+Acquisition, validation and chronological splitting are implemented. See the
+[dataset report](DATASET_REPORT.md). The drift policy remains untested.
+No models or detectors have been built.
