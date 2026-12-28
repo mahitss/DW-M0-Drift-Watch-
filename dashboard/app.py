@@ -1,0 +1,179 @@
+"""Streamlit client. All data and decisions come from the configured API."""
+
+import os
+
+import httpx
+import pandas as pd
+import plotly.express as px
+import streamlit as st
+
+API = os.getenv("DRIFTWATCH_API_URL", "http://127.0.0.1:8000").rstrip("/")
+st.set_page_config(page_title="DriftWatch · Monitoring", page_icon="📡", layout="wide")
+st.markdown("""
+<style>
+.block-container {max-width:1400px;padding-top:3rem}
+[data-testid="stMetric"] {border:1px solid #8390a440;padding:16px;border-radius:12px}
+[data-testid="stMetricValue"] {font-size:1.4rem}
+h1,h2,h3 {letter-spacing:-.035em}
+</style>""", unsafe_allow_html=True)
+
+
+@st.cache_resource
+def connection(url):
+    return httpx.Client(base_url=url, timeout=90)
+
+
+def api(path, body=None):
+    try:
+        client = connection(API)
+        r = client.get(path) if body is None else client.post(path, json=body)
+        r.raise_for_status()
+        return r.json()
+    except httpx.HTTPStatusError as exc:
+        st.error(f"API returned {exc.response.status_code} for {path}. Check local artifacts and input.")
+    except httpx.HTTPError:
+        st.error("Cannot reach DriftWatch. Start the FastAPI service and check DRIFTWATCH_API_URL.")
+    st.stop()
+
+
+def badge(level):
+    color = {"WARNING": "orange", "CRITICAL": "red", "INFO": "blue",
+             "RECOVERY": "green", "NORMAL": "green"}.get(level, "gray")
+    st.markdown(f":{color}-badge[{level}]")
+
+
+def chart(frame, x, y, color):
+    fig = px.bar(frame, x=x, y=y, color=color, orientation="h",
+                 color_discrete_map={"Flagged": "#d45c42", "Clear": "#17837d",
+                                     "Raises risk": "#d45c42", "Lowers risk": "#17837d",
+                                     "Unchanged": "#8791a2"})
+    fig.update_layout(height=max(280, 32*len(frame)+100), showlegend=True,
+                      legend=dict(orientation="h", title=None, y=1.16),
+                      margin=dict(t=24, l=0, r=20, b=12), yaxis_title=None)
+    st.plotly_chart(fig, width="stretch")
+
+
+st.title("DriftWatch")
+st.caption("BIKE DEMAND   /   HOURLY MONITORING   /   UCI 2011–2012")
+health = api("/health")
+models = {m["name"]: m for m in api("/models")}
+with st.sidebar:
+    st.subheader("Scenario replay")
+    st.caption("Use the DW-M004 held-out episodes. Only the selected window is recorded.")
+    with st.form("replay"):
+        scenario = st.selectbox("Scenario", ["normal", "gradual", "sudden", "concept", "recovery"])
+        window = st.slider("Window · 200 observations", 1, 12, 1)
+        labeled = st.checkbox("Include observed counts", value=True)
+        if st.form_submit_button("Run monitoring", type="primary", width="stretch"):
+            with st.spinner("Evaluating against Train…"):
+                result = api("/monitor/run", dict(scenario=scenario, window=window, labeled_mode=labeled))
+            st.session_state["drift_run"] = result["id"]
+            st.success(f"Recorded run #{result['id']}")
+    st.button("Refresh history", width="stretch")
+    st.divider()
+    st.caption("API status")
+    badge(health["status"].upper())
+    if not health["dataset"] or not health["model_a"]:
+        st.warning("Replay requires hour.csv and Model A.")
+
+runs = api("/monitor/runs")
+latest = runs[0] if runs else None
+overview, drift, perf, risk, alerts = st.tabs(
+    ["Overview", "Data Drift", "Performance & Model A", "Failure Risk (Experimental)", "Alerts"])
+with overview:
+    st.subheader("Monitoring snapshot")
+    cards = st.columns(4)
+    cards[0].metric("Recorded runs", len(runs))
+    cards[1].metric("Latest decision", latest["decision"]["level"] if latest else "—")
+    cards[2].metric("Latest mode", ("Labeled" if latest["labeled_mode"] else "Unlabeled") if latest else "—")
+    cards[3].metric("Drift flags", latest["metrics"].get("drifting_feature_count", "—") if latest else "—")
+    for col, m in zip(st.columns(2), models.values()):
+        with col:
+            st.markdown("#### " + m["name"].replace("_", " ").title())
+            st.write(m["metadata"].get("winner") or m["metadata"].get("selected") or "Metadata unavailable")
+            st.caption(m["status"].upper() + (" · EXPERIMENTAL" if m["experimental"] else ""))
+    if runs:
+        st.subheader("Run history")
+        st.dataframe([dict(run=r["id"], source=r["source"], window=r["window"], end=r["end"],
+                           labeled=r["labeled_mode"], drift=r["status"], alert=r["decision"]["level"],
+                           MAE=r["metrics"].get("rolling_mae"), anomaly_rate=r["metrics"].get("anomaly_rate"))
+                      for r in runs], hide_index=True, width="stretch")
+    else:
+        st.info("Choose a scenario and run monitoring to populate the history.")
+
+with drift:
+    st.subheader("Feature distributions")
+    if runs:
+        by_id = {r["id"]: r for r in runs}
+        key = st.selectbox("Monitoring run", list(by_id), key="drift_run",
+                           format_func=lambda i: f"#{i} · {by_id[i]['source']} · window {by_id[i]['window']}")
+        current = by_id[key]
+        badge(current["status"])
+        data = pd.DataFrame(api(f"/drift/features/{key}"))
+        if current["status"] == "INSUFFICIENT_EVIDENCE":
+            st.warning("Insufficient evidence. Each test needs 200 observed values in both samples.")
+        if not data.empty:
+            data["KS"] = data.statistic.where(data.test == "ks")
+            data["signal"] = data.drift.map({True: "Flagged", False: "Clear"})
+            metric = st.radio("Compare", ["KS", "psi", "q_value"], horizontal=True,
+                              format_func=lambda m: {"KS": "KS", "psi": "PSI", "q_value": "BH q-value"}[m])
+            valid = data.dropna(subset=[metric])
+            if not valid.empty:
+                chart(valid.sort_values(metric), metric, "name", "signal")
+            st.dataframe(data.drop(columns="signal"), hide_index=True, width="stretch")
+    else:
+        st.info("No recorded windows yet.")
+
+with perf:
+    st.subheader("Model A · Frozen evaluation")
+    meta = models["model_a"]["metadata"]
+    if meta.get("validation") and meta.get("test"):
+        st.write(meta["winner"])
+        for col, (name, value) in zip(st.columns(4), meta["test"].items()):
+            col.metric("Test " + name, f"{value:.2%}" if name == "WAPE" else f"{value:.4f}")
+        st.caption("Validation leaderboard · WAPE is a fraction. Only the validation winner was tested.")
+        st.dataframe(pd.DataFrame(meta["validation"]).T.sort_values("MAE"), width="stretch")
+        with st.expander("Exact evaluation values"):
+            st.json({"validation": meta["validation"], "test": meta["test"]})
+    else:
+        st.info("Model A evaluation metadata is unavailable.")
+
+with risk:
+    st.markdown("### Next-window failure risk  :orange-badge[EXPERIMENTAL]")
+    st.warning("Controlled replays only. Independent production failure logs are still required. "
+               "Persistent alerts occurred even on unmodified data.")
+    if runs:
+        estimate = api("/risk/latest")
+        st.caption(f"Run #{estimate['run_id']} · {estimate['status']}")
+        if estimate["probability"] is not None:
+            st.metric("Estimated failure probability", f"{estimate['probability']:.2%}")
+            st.caption("Signed probability change relative to replacing one input with its training median. "
+                       "Effects are non-additive and do not establish causality.")
+            effects = pd.Series(estimate["attributions"]).rename_axis("Feature").reset_index(name="Effect")
+            effects["Direction"] = effects.Effect.map(
+                lambda v: "Raises risk" if v > 0 else "Lowers risk" if v < 0 else "Unchanged")
+            chart(effects.sort_values("Effect"), "Effect", "Feature", "Direction")
+        else:
+            st.info("Risk requires a complete labeled window, sufficient evidence and Model B.")
+    else:
+        st.info("Run a labeled scenario to estimate risk.")
+
+with alerts:
+    st.subheader("Decision history")
+    st.caption("Newest first · Resolution acknowledges a record. It does not reset the monitoring policy.")
+    events = api("/alerts")
+    if not events:
+        st.info("No decisions recorded.")
+    for event in events:
+        with st.container(border=True):
+            left, middle, right = st.columns([2, 5, 2])
+            with left:
+                badge(event["level"])
+            middle.write(f"Run #{event['run_id']} · {event['source']}")
+            middle.caption(event["created_at"] + " · " + (", ".join(event["reasons"]) or "No active signals"))
+            if event["resolved_at"]:
+                right.caption("Resolved · " + event["resolved_at"])
+            elif event["level"] in ("INFO", "WARNING", "CRITICAL"):
+                if right.button("Resolve", key=f"resolve_{event['id']}"):
+                    api(f"/alerts/{event['id']}/resolve", {})
+                    st.rerun()

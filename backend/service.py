@@ -1,0 +1,137 @@
+"""Connect stored artifacts and the reusable monitoring pipeline."""
+
+import json
+from functools import cached_property
+from pathlib import Path
+
+import joblib
+import numpy as np
+import pandas as pd
+import yaml
+from fastapi import HTTPException
+from threadpoolctl import threadpool_limits
+
+from src.alerts.engine import AlertEngine
+from src.anomaly.detector import fit_anomaly_detector
+from src.data.split import chronological_split
+from src.data.validate import hourly_timestamps
+from src.drift.detectors import evaluate_feature_drift
+from src.explainability.explain import explain_risk
+from src.features.engineer import build_features
+from src.monitoring.features import CATEGORIES, WEATHER, monitoring_windows
+from src.risk.model_b import degraded, scenarios
+
+from .schemas import Feature, Health, Model, Request, Risk
+
+ART = Path("artifacts")
+CSV = Path("data/raw/hour.csv")
+
+
+def health() -> Health:
+    files = {name: (ART / f"{name}.joblib").is_file() for name in ("model_a", "model_b")}
+    return Health(status="ok" if all(files.values()) and CSV.is_file() else "degraded",
+                  dataset=CSV.is_file(), **files)
+
+
+def models() -> list[Model]:
+    result = []
+    for name in ("model_a", "model_b"):
+        path = ART / f"{name}_metrics.json"
+        meta = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+        status = "available" if meta else "incomplete"
+        if not (ART / f"{name}.joblib").is_file():
+            status = "missing"
+        result.append(Model(name=name, status=status, metadata=meta, experimental=name == "model_b"))
+    return result
+
+
+class Monitor:
+    """Cache the immutable reference and trusted local models for one app lifetime."""
+
+    def __init__(self, registry: list[Model]):
+        self.cfg = yaml.safe_load(Path("configs/config.yaml").read_text(encoding="utf-8"))
+        self.policy = self.cfg["risk"]
+        self.baseline = registry[1].metadata.get("baseline")
+
+    @cached_property
+    def reference(self):
+        if not CSV.is_file() or not (ART / "model_a.joblib").is_file():
+            raise HTTPException(503, "Local UCI data and Model A are required")
+        s = self.cfg["split"]
+        train, _, test = chronological_split(pd.read_csv(CSV), s["train"], s["val"], s["test"])
+        a = joblib.load(ART / "model_a.joblib")
+        ref = train.frame
+        predictions = pd.Series(a.predict(build_features(ref)), index=ref.index)
+        return ref, predictions, fit_anomaly_detector(ref[WEATHER]), a, test.frame
+
+    @cached_property
+    def model_b(self):
+        path = ART / "model_b.joblib"
+        return joblib.load(path) if path.is_file() else None
+
+    def evaluate(self, req: Request, source: str, state: dict) -> tuple[dict, dict, list[Feature]]:
+        with threadpool_limits(limits=2):
+            return self._evaluate(req, source, state)
+
+    def _evaluate(self, req: Request, source: str, state: dict):
+        size = self.policy["window_size"]
+        engine = AlertEngine(self.cfg)
+        labeled = req.labeled_mode
+        reports = []
+        previous = np.nan
+        end = None
+        if req.scenario:
+            ref, rp, forest, a, test = self.reference
+            episode = scenarios(test.iloc[:13*size], size, .95)[req.scenario]
+            prefix = episode.iloc[:(req.window+1)*size]
+            block = prefix.iloc[size:]
+            predictions = pd.Series(a.predict(build_features(prefix)), index=prefix.index).iloc[size:]
+        else:
+            block = pd.DataFrame([row.model_dump() for row in req.batch or []])
+            engine.active = state.get("active", False)
+            engine.streaks = state.get("streaks", {})
+            previous = state.get("mae") if state.get("mae") is not None else np.nan
+            if len(block):
+                stamps = hourly_timestamps(block)
+                if state.get("end") and stamps[0] <= pd.Timestamp(state["end"]):
+                    raise HTTPException(422, "Batch overlaps earlier data in this stream")
+                predictions = block.pop("prediction")
+                if len(block) >= size:
+                    ref, rp, forest, _, _ = self.reference
+
+        metrics = {}
+        if len(block):
+            end = hourly_timestamps(block)[-1].isoformat()
+        if len(block) < size:
+            status = "INSUFFICIENT_EVIDENCE"
+            risk = Risk(status=status, labeled_mode=labeled)
+            decision = engine.update(status)
+            if len(block) and CSV.is_file():
+                train = pd.read_csv(CSV, nrows=12165)
+                reports.append(evaluate_feature_drift(train, block, WEATHER, CATEGORIES, self.cfg))
+        else:
+            windows = monitoring_windows(block, predictions, ref, rp, forest, self.cfg,
+                                         labeled, previous_mae=previous, reports=reports)
+            for i, (_, row) in enumerate(windows.iterrows()):
+                status = row.status
+                vector = windows.iloc[[i]].drop(columns="status")
+                metrics = {k: float(v) if pd.notna(v) else None for k, v in vector.iloc[0].items()}
+                risk = Risk(status="UNAVAILABLE" if labeled else "UNLABELED", labeled_mode=labeled)
+                if reports[i]["summary"]["insufficient"]:
+                    risk.status = "INSUFFICIENT_EVIDENCE"
+                elif labeled and self.model_b is not None:
+                    risk = Risk(status="AVAILABLE", labeled_mode=True,
+                                probability=float(self.model_b.predict_proba(vector)[0, 1]),
+                                attributions=explain_risk(self.model_b, vector).to_dict())
+                failed = labeled and self.baseline is not None and degraded(
+                    row.rolling_mae, self.baseline, self.policy)
+                decision = engine.update(status, risk=risk.probability, degraded=failed,
+                                         anomaly_rate=row.anomaly_rate, missing_rate=row.missing_rate,
+                                         range_error_count=row.range_error_count)
+        details = [Feature(name=k, **v) for k, v in reports[-1]["features"].items()] if reports else []
+        payload = dict(source=source, window=req.window, end=end, rows=min(size, len(block)),
+                       labeled_mode=labeled, status=status, risk=risk.model_dump(),
+                       decision=decision, metrics=metrics)
+        next_state = dict(active=engine.active, streaks=engine.streaks,
+                          end=end or state.get("end"), mae=metrics.get("rolling_mae"))
+        return payload, next_state, details

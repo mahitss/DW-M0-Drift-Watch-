@@ -17,12 +17,14 @@ CATEGORIES = ["season", "weathersit", "workingday"]
 def monitoring_windows(observations: pd.DataFrame, predictions: pd.Series,
                        reference: pd.DataFrame, reference_predictions: pd.Series,
                        forest: IsolationForest, config: dict[str, Any],
-                       labeled: bool = False) -> pd.DataFrame:
+                       labeled: bool = False, *, previous_mae: float = np.nan,
+                       reports: list[dict[str, Any]] | None = None) -> pd.DataFrame:
     """Use a fixed historical reference. Only closed windows emit rows.
 
     In labeled mode cnt contains actuals available at window close. An incomplete
     label window has unknown MAE. Slope is the change from the preceding window.
-    Status is decision metadata, never a predictor.
+    Status is decision metadata, never a predictor. Supply previous_mae for
+    continuous streams and reports to retain each underlying feature report.
     """
     size = config["risk"]["window_size"]
     if size < 2 or not observations.index.equals(predictions.index):
@@ -36,13 +38,15 @@ def monitoring_windows(observations: pd.DataFrame, predictions: pd.Series,
         raise ValueError("Duplicate timestamps")
     cols = WEATHER + CATEGORIES
     rows = []
-    previous = np.nan
+    previous = previous_mae
     for end in range(size, len(observations) + 1, size):
         block = observations.iloc[end-size:end]
         pred = predictions.iloc[end-size:end]
         if not np.isfinite(pred).all():
             raise ValueError("Invalid predictions")
         drift = evaluate_feature_drift(reference, block, WEATHER, CATEGORIES, config)
+        if reports is not None:
+            reports.append(drift)
         summary = drift["summary"]
         tested = [r for r in drift["features"].values() if r["q_value"] is not None]
         psi = [r["psi"] for r in tested]

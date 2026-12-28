@@ -32,10 +32,18 @@
   and a Train-only Isolation Forest. All 49 tests passed.
 - See [controlled experiments](DRIFT_ENGINE_REPORT.md) for outcomes and limits.
 
-## DW-M004 | Experimental Model B and alert simulation
+## DW-M004 | APPROVED (a4576e4)
 
 - Branch `feat/dw-m004-model-b-alerts` starts at merged main e478271.
 - Added window monitoring, next-window risk, local explanations and stateful alerts.
 - All 64 tests passed. Two runs reproduced identical metrics JSON.
 - [Replay results](MODEL_B_REPORT.md) show persistent warnings on unmodified
   data. Independent failure logs and operational calibration remain outstanding.
+
+## DW-M005 | Local API, storage and dashboard
+
+- Branch `feat/dw-m005-backend-dashboard` starts at merged main 0e054f2.
+- Eight API operations, four SQLAlchemy tables and five Streamlit tabs.
+- All 78 tests passed with the local models. The dashboard smoke test exercised
+  a real replay and acknowledged its alert through a temporary SQLite database.
+- See the [service guide](BACKEND_DASHBOARD_REPORT.md). Model B remains experimental.
