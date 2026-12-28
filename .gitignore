@@ -12,6 +12,8 @@ datasets/
 *.bin
 *.pkl
 *.joblib
+*.db
+*.db-*
 *.npy
 *.npz
 *.pt

@@ -11,11 +11,13 @@ From the repository root with Python 3.10+ in PowerShell, run
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e .
+.\.venv\Scripts\python.exe -m pip install -e ".[app]"
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
-Tests use synthetic rows. Optional groups ml, monitoring and app are unnecessary.
+The app extra installs web and TestClient dependencies. The real replay test
+requires local data and both trained models. See the [service guide](docs/BACKEND_DASHBOARD_REPORT.md)
+for startup commands, API examples and database settings.
 
 Run `.\.venv\Scripts\python.exe -m src.data.ingest` to refresh the local CSV,
 metadata and [dataset report](docs/DATASET_REPORT.md) from UCI's official ZIP.
@@ -40,5 +42,5 @@ Independent production failure logs are still needed.
 - `src/features/engineer.py` builds calendar, weather and exact hourly lag inputs.
 - `src/models/` contains the seasonal estimator and Model A comparison.
 - `tests/` contains the validation suite. `docs/` holds the PRD and engineering ledger.
-- `backend/`, `dashboard/` and `notebooks/` are empty scaffolds.
+- `backend/` exposes FastAPI and SQLAlchemy storage. `dashboard/` is the Streamlit client.
 - Keep raw files in ignored `data/` at the root and generated outputs in `artifacts/`.

@@ -15,10 +15,13 @@ dependencies = [
 [project.optional-dependencies]
 ml = ["xgboost", "lightgbm", "shap", "mlflow"]
 monitoring = ["evidently", "river"]
-app = ["fastapi", "uvicorn", "pydantic", "streamlit"]
+app = [
+    "fastapi>=0.115", "uvicorn", "pydantic>=2,<3", "streamlit>=1.52,<2",
+    "plotly>=6,<7", "httpx>=0.27", "sqlalchemy>=2,<3",
+]
 
 [tool.setuptools.packages.find]
-include = ["src", "src.*"]
+include = ["src", "src.*", "backend"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
