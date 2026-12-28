@@ -18,9 +18,16 @@
   separately and assign the remainder to test. Preserve missing hours as gaps.
 - All 28 tests passed. No training or feature engineering performed.
 
-## DW-M002 | Model A baselines
+## DW-M002 | APPROVED (094c339)
 
 - Branch `feat/dw-m002-model-a` starts at 8660407.
 - Compare weather and calendar inputs with exact historical demand offsets.
 - Select by validation MAE and retain the training fit for one test evaluation.
 - See [Model A report](MODEL_A_REPORT.md) for results and timing assumptions.
+
+## DW-M003 | Drift and anomaly detection
+
+- Created `feat/dw-m003-drift-engine` from merged main efa0168.
+- Implemented batch BH correction, residual window comparisons, quality rules
+  and a Train-only Isolation Forest. All 49 tests passed.
+- See [controlled experiments](DRIFT_ENGINE_REPORT.md) for outcomes and limits.

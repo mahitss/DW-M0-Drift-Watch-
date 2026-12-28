@@ -33,6 +33,6 @@ held-out period. A difference between models cannot establish concept drift or
 justify automatic promotion.
 
 Acquisition, validation and chronological splitting are implemented. See the
-[dataset report](DATASET_REPORT.md). The drift policy remains untested.
+[dataset report](DATASET_REPORT.md).
 The [Model A report](MODEL_A_REPORT.md) covers the initial rolling nowcast.
-No drift detectors have been built.
+The [drift report](DRIFT_ENGINE_REPORT.md) covers controlled Train-only checks.
