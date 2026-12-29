@@ -1,5 +1,8 @@
 # DriftWatch | Local monitoring and observability
 
+[Architecture and interview demo](docs/ARCHITECTURE_AND_DEMO.md) ·
+[Security triage](docs/SECURITY.md) · [Release evidence](docs/RELEASE_REPORT.md)
+
 DW-M016 adds [background webhook retries](#optional-alert-webhook) and
 [Prometheus and Grafana](#optional-prometheus-and-grafana). Final local
 `pytest -v` with PostgreSQL 16.16 enabled reported
@@ -128,10 +131,11 @@ writes. Configuring only a read key disables authenticated writes.
 
 ```powershell
 $env:DRIFTWATCH_READ_API_KEY = [guid]::NewGuid().ToString('N')
+# First startup only. Reuse the original Grafana password on subsequent starts.
 $env:DRIFTWATCH_GRAFANA_PASSWORD = [guid]::NewGuid().ToString('N')
 docker compose --profile observability config --quiet
 docker compose build api
-docker compose --profile observability up -d --wait
+docker compose --profile observability up -d --wait --wait-timeout 1100
 ```
 
 Check [Prometheus targets](http://127.0.0.1:9090/targets) for an UP
@@ -145,15 +149,23 @@ secrets. Treat host and Docker access as privileged.
 
 The profile binds both UIs to loopback. Prometheus has no UI authentication.
 Keep the Compose network trusted. Use `docker compose --profile observability down`
-to stop the services. This local profile does not guarantee retention after
-container removal.
+to stop the services. The named `grafana_data` volume stores Grafana's
+SQLite database across restarts and ordinary Compose teardown. Keep the
+original password in your password manager. Changing the bootstrap secret
+does not rotate an existing admin password. Avoid `down -v` on a stack with
+valuable state. That option also removes other Compose-managed volumes.
+Prometheus history has no dedicated retention volume in this profile.
 
-DW-M016 verification used Compose v5.7.0. Configuration validation exited
-0 and Prometheus reported `http://api:8000/metrics up`. Grafana returned
-five panels and all five series with a temporary in-memory database after
-the first disk-backed startup timed out. Allow time for migrations.
-See the [release evidence and audit](docs/RELEASE_REPORT.md#dw-m016-working-tree-evidence)
-for scope and remaining findings.
+On first startup, Grafana runs database migrations and loads plugins.
+Check `docker compose --profile observability logs --tail=20 grafana`
+for progress. After submitting the [demo comparison](docs/ARCHITECTURE_AND_DEMO.md)
+and allowing two scrapes, open the dashboard for about a minute so a fresh
+Grafana account can save its page history. Then run
+`python scripts/grafana_smoke.py` with the Grafana password in the environment.
+The check reports all observed console errors, including a first-visit
+history 404 if storage is uninitialized. Playwright and headless Chromium
+are optional test tools installed separately. See the
+[restart and rendering evidence](docs/RELEASE_REPORT.md#restart-and-rendering).
 
 ## Quickstart replay
 
