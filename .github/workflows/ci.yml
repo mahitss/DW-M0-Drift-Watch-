@@ -32,9 +32,9 @@ jobs:
           import pathlib, tomllib, yaml
           for path in ("configs/config.yaml", "docker-compose.yml", ".github/workflows/ci.yml"):
               assert isinstance(yaml.safe_load(pathlib.Path(path).read_bytes()), dict), path
-          assert tomllib.loads(pathlib.Path("pyproject.toml").read_text())["project"]["version"] == "1.0.0"
+          assert tomllib.loads(pathlib.Path("pyproject.toml").read_text())["project"]["version"] == "1.1.0"
           PY
           docker compose config --quiet
-          python -m py_compile dashboard/app.py backend/app.py backend/db.py backend/schemas.py backend/service.py
+          python -m py_compile dashboard/app.py backend/app.py backend/db.py backend/schemas.py backend/service.py scripts/demo_replay.py
       - name: Run tests
         run: pytest -v

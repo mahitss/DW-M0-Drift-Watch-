@@ -5,7 +5,9 @@ import os
 import httpx
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
+from plotly.subplots import make_subplots
 
 API = os.getenv("DRIFTWATCH_API_URL", "http://127.0.0.1:8000").rstrip("/")
 api_key = os.getenv("DRIFTWATCH_API_KEY")
@@ -49,8 +51,105 @@ def history(path, label):
     pages = max(1, (first["total"] + first["limit"] - 1) // first["limit"])
     page = st.number_input(f"{label} page", 1, pages, step=1, key=label) if pages > 1 else 1
     if page == 1:
-        return first, first["items"]
-    return first, api(f"{path}?offset={(page - 1) * first['limit']}")["items"]
+        return first, first
+    return first, api(f"{path}?offset={(page - 1) * first['limit']}")
+
+
+COLORS = {"NORMAL": "#16816b", "INFO": "#3478c7", "WARNING": "#cc8500",
+          "CRITICAL": "#c53a49", "RECOVERY": "#7951b6", "INSUFFICIENT_EVIDENCE": "#818995"}
+
+
+def timeline(page, key):
+    """Keep point order and missing measurements intact on the selected page."""
+    records = list(reversed(page["items"]))
+    if not records:
+        return
+    st.subheader("Monitoring timeline")
+    st.caption(f"Runs #{records[0]['id']}–#{records[-1]['id']} · oldest to newest on this page. "
+               "Each scenario replays its own history. Gaps indicate unavailable measurements.")
+    ids = [r["id"] for r in records]
+    levels = [r["decision"]["level"] for r in records]
+    context = [f"{r['source']} · window {r['window']} · {level}" for r, level in zip(records, levels)]
+    signals = [
+        ("Max PSI", [r["metrics"].get("max_psi") for r in records], False),
+        ("Drift share", [r["metrics"].get("drifting_feature_share") for r in records], True),
+        ("MAE", [r["metrics"].get("rolling_mae") for r in records], False),
+        ("Risk", [r["risk"]["probability"] for r in records], True),
+    ]
+    visible = [entry for entry in signals if any(v is not None for v in entry[1])]
+    fig = make_subplots(rows=len(visible) + 1, cols=1, shared_xaxes=True,
+                        row_heights=[1] * len(visible) + [.5], vertical_spacing=.045)
+    for row, (title, values, percent) in enumerate(visible, 1):
+        fmt = ".1%" if percent else ".3f"
+        fig.add_trace(go.Scatter(
+            x=ids, y=values, name=title, mode="lines+markers", showlegend=False,
+            line=dict(color="#38868c", width=2), connectgaps=False, customdata=context,
+            marker=dict(size=8, color=[COLORS[level] for level in levels]),
+            hovertemplate="Run #%{x} · %{customdata}<br>" + title + " %{y:" + fmt + "}<extra></extra>"
+        ), row=row, col=1)
+        fig.update_yaxes(title_text=title, rangemode="tozero", tickformat=".0%" if percent else ".3g",
+                         range=[0, 1.05] if percent else None, nticks=4, row=row, col=1)
+    for level, color in COLORS.items():
+        indices = [i for i, state in enumerate(levels) if state == level]
+        if indices:
+            fig.add_trace(go.Scatter(
+                name=level, x=[ids[i] for i in indices], y=[0] * len(indices), mode="markers",
+                marker=dict(symbol="square", color=color, size=13),
+                customdata=[context[i] for i in indices],
+                hovertemplate="Run #%{x} · %{customdata}<extra></extra>"
+            ), row=len(visible)+1, col=1)
+    fig.update_yaxes(title_text="Alert", visible=True, showticklabels=False, showgrid=False,
+                     zeroline=False, row=len(visible)+1, col=1)
+    fig.update_xaxes(tickmode="array", tickvals=ids[::max(1, (len(ids)+9)//10)])
+    fig.update_layout(height=180+110*len(visible), margin=dict(l=5, r=18, t=15, b=12),
+                      legend=dict(orientation="h", y=-.14), hovermode="x")
+    st.plotly_chart(fig, width="stretch", key=key)
+    st.caption("Risk is the EXPERIMENTAL Model B estimate. MAE uses observed rental counts.")
+
+
+def benchmark(latest):
+    st.subheader("Cross-dataset generalization")
+    st.caption("The same drift tests and anomaly scorer run on both datasets. "
+               "The digits experiment evaluates detector portability only.")
+    result = api("/benchmarks/second-dataset")
+    bike, digits = st.columns(2)
+    with bike:
+        st.markdown("#### UCI Bike Sharing")
+        if latest:
+            badge(latest["status"])
+            st.write(f"Run #{latest['id']} · {latest['source']} · {latest['rows']} observations")
+            rate = latest["metrics"].get("anomaly_rate")
+            st.metric("Latest anomaly rate", "Unavailable" if rate is None else f"{rate:.2%}")
+        else:
+            st.info("Run monitoring in the sidebar to add a bike comparison.")
+    with digits:
+        st.markdown("#### Handwritten digits")
+        control = result["random_half"]
+        badge(control["status"])
+        st.write(f"Random split · {control['reference']} reference / {control['rows']} comparison")
+        st.metric("Control anomaly rate", f"{control['anomaly_rate']:.2%}")
+    st.markdown("#### Digits · controlled changes")
+    labels = {"random_half": "Random split", "single": "One quadrant", "multi": "Three quadrants",
+              "missing": "Missing readings", "small": "Small batch"}
+    frame = pd.DataFrame([{
+        "Scenario": labels[k], "Status": v["status"], "Rows": v["rows"], "Tested": v["tested"],
+        "Flagged quadrants": ", ".join(v["flags"]) or "—", "Scored": v["scored"],
+        "Anomalies": v["anomalies"], "Anomaly rate": v["anomaly_rate"],
+        "Upper-left missing": v["missing_upper_left"]} for k, v in result.items()])
+    fig = px.bar(frame, x="Anomaly rate", y="Scenario", orientation="h", color="Status",
+                 text="Anomaly rate", hover_data=["Scored", "Anomalies"],
+                 color_discrete_map={"DRIFT": "#cc6245", "NO_DRIFT": "#16816b",
+                                     "INSUFFICIENT_EVIDENCE": "#818995"})
+    fig.update_traces(texttemplate="%{x:.2%}", textposition="outside", cliponaxis=False)
+    fig.update_xaxes(tickformat=".0%", range=[0, 1.14])
+    fig.update_yaxes(categoryorder="array", categoryarray=list(labels.values())[::-1], title=None)
+    fig.update_layout(height=330, legend=dict(orientation="h", title=None, y=1.18),
+                      margin=dict(l=8, r=30, t=40, b=8))
+    st.plotly_chart(fig, width="stretch", key="digit-controls")
+    st.dataframe(frame, hide_index=True, width="stretch")
+    st.caption("Each digit becomes four mean ink densities. Missing rows are excluded only "
+               "from anomaly scoring. Small batches can receive anomaly scores even when "
+               "there is insufficient evidence for drift. Rates across datasets are not directly comparable.")
 
 
 def badge(level):
@@ -105,10 +204,12 @@ with st.sidebar:
         st.warning("Replay requires hour.csv and Model A.")
 
 with st.sidebar:
-    first, runs = history("/monitor/runs", "Runs")
+    first, run_page = history("/monitor/runs", "Runs")
+runs = run_page["items"]
 latest = first["items"][0] if first["items"] else None
-overview, drift, perf, risk, alerts = st.tabs(
-    ["Overview", "Data Drift", "Performance & Model A", "Failure Risk (Experimental)", "Alerts"])
+overview, drift, perf, risk, alerts, generalization = st.tabs(
+    ["Overview", "Data Drift", "Performance & Model A", "Failure Risk (Experimental)", "Alerts",
+     "Generalization Benchmark"])
 with overview:
     st.subheader("Monitoring snapshot")
     cards = st.columns(4)
@@ -122,13 +223,15 @@ with overview:
             st.write(m["metadata"].get("winner") or m["metadata"].get("selected") or "Metadata unavailable")
             st.caption(m["status"].upper() + (" · EXPERIMENTAL" if m["experimental"] else ""))
     if runs:
+        timeline(run_page, "overview-history")
         st.subheader("Run history")
         st.dataframe([dict(run=r["id"], source=r["source"], window=r["window"], end=r["end"],
                            labeled=r["labeled_mode"], drift=r["status"], alert=r["decision"]["level"],
                            MAE=r["metrics"].get("rolling_mae"), anomaly_rate=r["metrics"].get("anomaly_rate"))
                       for r in runs], hide_index=True, width="stretch")
     else:
-        st.info("Choose a scenario and run monitoring to populate the history.")
+        st.info("Choose Run monitoring in the sidebar or run python scripts/demo_replay.py "
+                "against this API, then refresh history.")
 
 with drift:
     st.subheader("Feature distributions")
@@ -192,7 +295,12 @@ with risk:
 with alerts:
     st.subheader("Decision history")
     st.caption("Newest first · Resolution acknowledges a record. It does not reset the monitoring policy.")
-    _, events = history("/alerts", "Alerts")
+    _, alert_page = history("/alerts", "Alerts")
+    events = alert_page["items"]
+    if events:
+        offset = alert_page["offset"]
+        selected = run_page if offset == run_page["offset"] else api(f"/monitor/runs?offset={offset}")
+        timeline(selected, "alert-history")
     if not events:
         st.info("No decisions recorded.")
     for event in events:
@@ -208,3 +316,6 @@ with alerts:
                 if right.button("Resolve", key=f"resolve_{event['id']}"):
                     api(f"/alerts/{event['id']}/resolve", {})
                     st.rerun()
+
+with generalization:
+    benchmark(latest)

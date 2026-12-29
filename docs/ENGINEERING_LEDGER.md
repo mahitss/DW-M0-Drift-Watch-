@@ -71,6 +71,8 @@
 
 ## DW-M007.2 | Experimental operating points and detector generalization
 
+**APPROVED** (`e62fc5d`)
+
 - Branch `feat/dw-m007-2-generalization` starts at main 18529b8.
 - Compared three classifiers on 231 held-out pairs after calibration-only
   cutoff selection. No classifier improved held-out recall. Model B remains
@@ -78,3 +80,11 @@
 - Ran both unchanged detector modules on 1,797 real handwritten digits.
   All 93 tests passed. See the [generalization report](GENERALIZATION_REPORT.md)
   for exact outcomes, shared-calendar limitations and reproduction commands.
+
+## DW-M008 | Replay, timelines and generalization dashboard
+
+- Started at main `7304971` on `feat/dw-m008-v1-1-polish`.
+- Added a labeled replay CLI, two paginated timelines and a sixth tab backed
+  by a cached, read-only digits benchmark with the existing API key policy.
+- All 97 tests passed. Model B remains EXPERIMENTAL. See the
+  [v1.1.0 candidate report](RELEASE_REPORT.md) for verification scope.
