@@ -27,10 +27,10 @@ ART = Path("artifacts")
 CSV = Path("data/raw/hour.csv")
 
 
-def health() -> Health:
+def health(auth_enabled: bool) -> Health:
     files = {name: (ART / f"{name}.joblib").is_file() for name in ("model_a", "model_b")}
     return Health(status="ok" if all(files.values()) and CSV.is_file() else "degraded",
-                  dataset=CSV.is_file(), **files)
+                  dataset=CSV.is_file(), auth_enabled=auth_enabled, **files)
 
 
 def models() -> list[Model]:

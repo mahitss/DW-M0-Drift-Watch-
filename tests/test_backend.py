@@ -26,7 +26,7 @@ def test_registry_and_unknown_ids(client):
     assert h["model_b"] == Path("artifacts/model_b.joblib").is_file()
     a, b = client.get("/models").json()
     assert not a["experimental"] and b["experimental"]
-    assert client.get("/monitor/runs").json() == []
+    assert client.get("/monitor/runs").json()["items"] == []
     assert client.get("/risk/latest").status_code == 404
     assert client.get("/drift/features/999").status_code == 404
     assert client.post("/alerts/999/resolve").status_code == 404
@@ -46,12 +46,12 @@ def test_insufficient(client, batch):
     assert run["status"] == run["decision"]["level"] == "INSUFFICIENT_EVIDENCE"
     assert client.get("/risk/latest").json()["probability"] is None
     assert client.get(f"/drift/features/{run['id']}").status_code == 200
-    assert client.get("/monitor/runs").json() == [run]
-    alert = client.get("/alerts").json()[0]
+    assert client.get("/monitor/runs").json()["items"] == [run]
+    alert = client.get("/alerts").json()["items"][0]
     path = f"/alerts/{alert['id']}/resolve"
     resolved = client.post(path).json()
     assert resolved["resolved_at"]
-    assert client.post(path).json() == client.get("/alerts").json()[0] == resolved
+    assert client.post(path).json() == client.get("/alerts").json()["items"][0] == resolved
 
 
 @pytest.mark.parametrize("payload", [{}, {"scenario": "unknown"}, {"scenario": "normal", "batch": []},
@@ -61,7 +61,7 @@ def test_insufficient(client, batch):
 def test_invalid(client, payload):
     response = client.post("/monitor/run", json=payload)
     assert response.status_code == 422 and "Traceback" not in response.text
-    assert not client.get("/monitor/runs").json()
+    assert not client.get("/monitor/runs").json()["items"]
 
 
 def test_stream_persistence(client):
@@ -77,7 +77,7 @@ def test_stream_persistence(client):
     assert second["decision"]["level"] == "WARNING"
     rows = client.get(f"/drift/features/{second['id']}").json()
     assert len(rows) == 7 and any(r["drift"] for r in rows)
-    assert len(client.get("/monitor/runs").json()) == 2
+    assert len(client.get("/monitor/runs").json()["items"]) == 2
 
 
 def test_missing_artifacts(tmp_path, monkeypatch):
@@ -92,11 +92,11 @@ def test_history_survives_restart(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "sqlite:///" + (tmp_path / "restart.db").as_posix())
     with TestClient(app) as first:
         run = first.post("/monitor/run", json={"batch": []}).json()
-        key = first.get("/alerts").json()[0]["id"]
+        key = first.get("/alerts").json()["items"][0]["id"]
         resolved = first.post(f"/alerts/{key}/resolve").json()
     with TestClient(app) as second:
-        assert second.get("/monitor/runs").json() == [run]
-        assert second.get("/alerts").json() == [resolved]
+        assert second.get("/monitor/runs").json()["items"] == [run]
+        assert second.get("/alerts").json()["items"] == [resolved]
 
 
 @pytest.mark.skipif(not all(Path(f).is_file() for f in (

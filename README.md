@@ -56,9 +56,13 @@ SQLite at `artifacts/driftwatch.db`. On Linux create both directories with write
 access for container UID 1000 before generation. Generated reports inside one-off
 containers are temporary. Use local commands to refresh tracked reports.
 
-Keep this unauthenticated service local. Model B is **EXPERIMENTAL**.
-For PostgreSQL, install a compatible driver in a derived image and supply its
-SQLAlchemy `DATABASE_URL` at runtime. PostgreSQL remains unverified.
+Keep the service local. Set `DRIFTWATCH_API_KEY` before startup to require
+`X-API-Key` on data and write routes. Without it, access is open. Use
+`/health` for liveness and `/ready` for database and artifact availability.
+The runs and alerts endpoints return pages with `items`, `total`, `limit` and
+`offset`. See the [hardening guide](docs/HARDENING_REPORT.md) for password
+entry, rate limits and the optional PostgreSQL 16 profile. Model B is
+**EXPERIMENTAL**.
 
 ## Repository map
 

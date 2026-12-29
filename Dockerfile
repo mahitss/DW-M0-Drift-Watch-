@@ -16,4 +16,4 @@ RUN python -m pip install --no-cache-dir --no-build-isolation --no-deps . \
     && chown -R driftwatch:driftwatch data artifacts docs
 USER driftwatch
 EXPOSE 8000 8501
-CMD ["uvicorn", "backend.app:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "backend.app:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--no-proxy-headers"]

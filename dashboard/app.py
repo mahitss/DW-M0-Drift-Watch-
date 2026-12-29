@@ -8,6 +8,7 @@ import plotly.express as px
 import streamlit as st
 
 API = os.getenv("DRIFTWATCH_API_URL", "http://127.0.0.1:8000").rstrip("/")
+api_key = os.getenv("DRIFTWATCH_API_KEY")
 st.set_page_config(page_title="DriftWatch · Monitoring", page_icon="📡", layout="wide")
 st.markdown("""
 <style>
@@ -26,14 +27,30 @@ def connection(url):
 def api(path, body=None):
     try:
         client = connection(API)
-        r = client.get(path) if body is None else client.post(path, json=body)
+        headers = {"X-API-Key": api_key} if api_key and path != "/health" else {}
+        r = (client.get(path, headers=headers) if body is None
+             else client.post(path, json=body, headers=headers))
         r.raise_for_status()
         return r.json()
     except httpx.HTTPStatusError as exc:
-        st.error(f"API returned {exc.response.status_code} for {path}. Check local artifacts and input.")
+        if exc.response.status_code in (401, 403):
+            st.error("API key missing or rejected. Check your key.")
+        elif exc.response.status_code == 429:
+            st.warning(f"Monitoring limit reached. Retry in {exc.response.headers['Retry-After']} seconds.")
+        else:
+            st.error(f"API returned {exc.response.status_code} for {path}. Check local artifacts and input.")
     except httpx.HTTPError:
         st.error("Cannot reach DriftWatch. Start the FastAPI service and check DRIFTWATCH_API_URL.")
     st.stop()
+
+
+def history(path, label):
+    first = api(path)
+    pages = max(1, (first["total"] + first["limit"] - 1) // first["limit"])
+    page = st.number_input(f"{label} page", 1, pages, step=1, key=label) if pages > 1 else 1
+    if page == 1:
+        return first, first["items"]
+    return first, api(f"{path}?offset={(page - 1) * first['limit']}")["items"]
 
 
 def badge(level):
@@ -56,6 +73,16 @@ def chart(frame, x, y, color):
 st.title("DriftWatch")
 st.caption("BIKE DEMAND   /   HOURLY MONITORING   /   UCI 2011–2012")
 health = api("/health")
+if health["auth_enabled"] and not api_key:
+    api_key = st.sidebar.text_input("API key", type="password")
+    if not api_key:
+        st.info("Enter your API key in the sidebar to view monitoring results.")
+        st.stop()
+    if not api_key.isascii() or not api_key.isprintable() or api_key != api_key.strip():
+        st.error("Invalid key format.")
+        st.stop()
+elif not health["auth_enabled"]:
+    st.sidebar.warning("Authentication disabled · local use only")
 models = {m["name"]: m for m in api("/models")}
 with st.sidebar:
     st.subheader("Scenario replay")
@@ -68,6 +95,7 @@ with st.sidebar:
             with st.spinner("Evaluating against Train…"):
                 result = api("/monitor/run", dict(scenario=scenario, window=window, labeled_mode=labeled))
             st.session_state["drift_run"] = result["id"]
+            st.session_state["Runs"] = 1
             st.success(f"Recorded run #{result['id']}")
     st.button("Refresh history", width="stretch")
     st.divider()
@@ -76,14 +104,15 @@ with st.sidebar:
     if not health["dataset"] or not health["model_a"]:
         st.warning("Replay requires hour.csv and Model A.")
 
-runs = api("/monitor/runs")
-latest = runs[0] if runs else None
+with st.sidebar:
+    first, runs = history("/monitor/runs", "Runs")
+latest = first["items"][0] if first["items"] else None
 overview, drift, perf, risk, alerts = st.tabs(
     ["Overview", "Data Drift", "Performance & Model A", "Failure Risk (Experimental)", "Alerts"])
 with overview:
     st.subheader("Monitoring snapshot")
     cards = st.columns(4)
-    cards[0].metric("Recorded runs", len(runs))
+    cards[0].metric("Recorded runs", first["total"])
     cards[1].metric("Latest decision", latest["decision"]["level"] if latest else "—")
     cards[2].metric("Latest mode", ("Labeled" if latest["labeled_mode"] else "Unlabeled") if latest else "—")
     cards[3].metric("Drift flags", latest["metrics"].get("drifting_feature_count", "—") if latest else "—")
@@ -105,6 +134,8 @@ with drift:
     st.subheader("Feature distributions")
     if runs:
         by_id = {r["id"]: r for r in runs}
+        if st.session_state.get("drift_run") not in by_id:
+            st.session_state.pop("drift_run", None)
         key = st.selectbox("Monitoring run", list(by_id), key="drift_run",
                            format_func=lambda i: f"#{i} · {by_id[i]['source']} · window {by_id[i]['window']}")
         current = by_id[key]
@@ -161,7 +192,7 @@ with risk:
 with alerts:
     st.subheader("Decision history")
     st.caption("Newest first · Resolution acknowledges a record. It does not reset the monitoring policy.")
-    events = api("/alerts")
+    _, events = history("/alerts", "Alerts")
     if not events:
         st.info("No decisions recorded.")
     for event in events:

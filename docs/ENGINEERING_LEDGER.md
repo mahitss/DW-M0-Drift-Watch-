@@ -59,3 +59,12 @@
 - [EOS v1.0 release report](RELEASE_REPORT.md) assigns Level 3 to the
   v1.0.0 candidate. Model B remains EXPERIMENTAL. Hosted CI, browser E2E,
   PostgreSQL and production readiness remain unverified. No tag or publication.
+
+## DW-M007.1 | Operational hardening
+
+- Began at main 5ad1352 (v1.0.0) on `feat/dw-m007-1-hardening`.
+- Added optional API keys, per-peer quotas, SQL pagination, structured request
+  logs, readiness and an optional PostgreSQL 16 profile. No ML code changed.
+- All 87 suite cases and a separate live PostgreSQL restart test passed.
+  Authenticated dashboard AppTest also passed. See the
+  [hardening report](HARDENING_REPORT.md) for scope and remaining limits.
