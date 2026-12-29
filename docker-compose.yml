@@ -3,10 +3,13 @@ services:
   api:
     build: .
     image: driftwatch:1.0.0
-    command: ["uvicorn", "backend.app:app", "--host", "0.0.0.0", "--port", "8000"]
+    command: ["uvicorn", "backend.app:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--no-proxy-headers"]
     ports:
       - "127.0.0.1:8000:8000"
     environment:
+      DRIFTWATCH_API_KEY:
+      DRIFTWATCH_RATE_LIMIT_PER_MIN: "${DRIFTWATCH_RATE_LIMIT_PER_MIN:-30}"
+      # For the postgres profile set DATABASE_URL to the psycopg URL in the guide.
       DATABASE_URL: "${DATABASE_URL:-sqlite:///artifacts/driftwatch.db}"
     volumes:
       - ./artifacts:/app/artifacts
@@ -28,3 +31,21 @@ services:
     depends_on:
       api:
         condition: service_healthy
+  postgres:
+    profiles: ["postgres"]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: driftwatch
+      POSTGRES_USER: driftwatch
+      POSTGRES_PASSWORD:
+    ports:
+      - "127.0.0.1:${DRIFTWATCH_PG_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "driftwatch", "-d", "driftwatch", "-h", "127.0.0.1"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+volumes:
+  pgdata:

@@ -1,19 +1,35 @@
 """Local monitoring HTTP service. Start with python -m uvicorn backend.app:app."""
 
+import json
+import logging
 from contextlib import asynccontextmanager
 from threading import Lock
+from time import perf_counter
+from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 
 from . import db, service
-from .schemas import Alert, Feature, Health, Latest, Model, Request, Run
+from .auth import Access
+from .schemas import Alert, Feature, Health, Latest, Model, Page, Readiness, Request, Run
+
+
+logger = logging.getLogger("driftwatch.http")
+logger.setLevel(logging.INFO)
+if not logger.handlers:
+    logger.addHandler(logging.StreamHandler())
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    app.state.access = Access()
+    if not app.state.access.enabled:
+        logger.warning(json.dumps(dict(timestamp=db.now(), level="WARNING",
+                                      message="API key authentication disabled. Local development only.")))
     models = service.models()
     app.state.db = db.initialize(models)
     app.state.monitor = service.Monitor(models)
@@ -27,20 +43,55 @@ app = FastAPI(title="DriftWatch", lifespan=lifespan)
 writer = Lock()
 
 
+@app.middleware("http")
+async def observe(request, call_next):
+    """Generate our own IDs and log only route templates, never user input."""
+    started = perf_counter()
+    request_id = uuid4().hex
+    try:
+        if request.url.path not in {"/health", "/ready", "/docs", "/openapi.json",
+                                    "/redoc", "/docs/oauth2-redirect"}:
+            request.app.state.access.check(request)
+        response = await call_next(request)
+    except HTTPException as exc:
+        response = JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
+    except Exception:
+        response = JSONResponse({"detail": "Monitoring service error"}, status_code=500)
+    response.headers["X-Request-ID"] = request_id
+    route = request.scope.get("route")
+    path = getattr(route, "path", None)
+    if path is None:
+        # Rejections can happen before routing. Match against registered templates only.
+        path = next((r.path for r in app.routes if r.path_regex.fullmatch(request.url.path)), "<unknown>")
+    logger.info(json.dumps(dict(timestamp=db.now(), method=request.method, path=path,
+                                status_code=response.status_code, request_id=request_id,
+                                latency_ms=round((perf_counter() - started) * 1000, 3))))
+    return response
+
+
 @app.exception_handler(RequestValidationError)
 async def invalid_request(request, exc):
     return JSONResponse(status_code=422, content={"detail": [
         {"loc": e["loc"], "msg": e["msg"]} for e in exc.errors()]})
 
 
-@app.exception_handler(Exception)
-async def internal_error(request, exc):
-    return JSONResponse(status_code=500, content={"detail": "Monitoring service error"})
-
-
 @app.get("/health")
 def health() -> Health:
-    return service.health()
+    return service.health(app.state.access.enabled)
+
+
+@app.get("/ready")
+def ready(response: Response) -> Readiness:
+    try:
+        with app.state.db.connect() as conn:
+            database = conn.scalar(select(1)) == 1
+    except SQLAlchemyError:
+        database = False
+    artifacts = health().status == "ok"
+    if not (database and artifacts):
+        response.status_code = 503
+    return Readiness(status="ready" if database and artifacts else "not_ready",
+                     database=database, artifacts=artifacts)
 
 
 @app.get("/models")
@@ -59,8 +110,8 @@ def monitor(req: Request) -> Run:
 
 
 @app.get("/monitor/runs")
-def runs() -> list[Run]:
-    return db.history(app.state.db)
+def runs(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0, le=2**63-1)) -> Page[Run]:
+    return db.history(app.state.db, limit, offset)
 
 
 @app.get("/drift/features/{run_id}")
@@ -82,8 +133,8 @@ def latest() -> Latest:
 
 
 @app.get("/alerts")
-def alerts() -> list[Alert]:
-    return db.alert_history(app.state.db)
+def alerts(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0, le=2**63-1)) -> Page[Alert]:
+    return db.alert_history(app.state.db, limit, offset)
 
 
 @app.post("/alerts/{alert_id}/resolve")

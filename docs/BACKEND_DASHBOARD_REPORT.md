@@ -1,5 +1,9 @@
 # DW-M005 | Local monitoring service
 
+This report records DW-M005. For the current access policy, paginated
+responses, readiness and PostgreSQL instructions see the
+[DW-M007.1 guide](HARDENING_REPORT.md).
+
 DriftWatch exposes the existing monitoring pipeline over HTTP. Streamlit reads
 only from FastAPI. Model B is **experimental**. Its controlled replay estimates
 are unsuitable for automated production actions. Review the
@@ -22,7 +26,7 @@ python -m venv .venv
 Start the API with one worker in one terminal.
 
 ```powershell
-.\.venv\Scripts\python.exe -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m uvicorn backend.app:app --host 127.0.0.1 --port 8000 --no-access-log --no-proxy-headers
 ```
 
 Start the dashboard in another terminal.

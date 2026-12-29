@@ -5,11 +5,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from sqlalchemy import (JSON, Column, ForeignKey, Integer, MetaData, String, Table,
-                        create_engine, select)
+                        create_engine, func, select)
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.pool import StaticPool
 
-from .schemas import Alert, Feature, Model, Run
+from .schemas import Alert, Feature, Model, Page, Run
 
 schema = MetaData()
 runs = Table("monitoring_runs", schema,
@@ -31,7 +31,9 @@ def now() -> str:
 
 def initialize(models: list[Model]) -> Engine:
     url = os.getenv("DATABASE_URL", "sqlite:///artifacts/driftwatch.db")
-    options = {}
+    options = {"pool_pre_ping": True, "hide_parameters": True}
+    if url.startswith("postgresql://"):
+        url = url.replace("postgresql://", "postgresql+psycopg://", 1)
     if url.startswith("sqlite"):
         Path("artifacts").mkdir(exist_ok=True)
         options["connect_args"] = {"check_same_thread": False}
@@ -66,10 +68,12 @@ def insert_run(conn: Connection, payload: dict, state: dict, details: list[Featu
     return run
 
 
-def history(engine: Engine) -> list[Run]:
+def history(engine: Engine, limit: int, offset: int) -> Page[Run]:
     with engine.connect() as conn:
-        return [Run(id=i, **p) for i, p in conn.execute(
-            select(runs.c.id, runs.c.payload).order_by(runs.c.id.desc()))]
+        total = conn.scalar(select(func.count()).select_from(runs))
+        query = select(runs.c.id, runs.c.payload).order_by(runs.c.id.desc())
+        items = [Run(id=i, **p) for i, p in conn.execute(query.limit(limit).offset(offset))]
+        return Page[Run](items=items, total=total, limit=limit, offset=offset)
 
 
 def drift(engine: Engine, key: int) -> list[Feature] | None:
@@ -80,10 +84,13 @@ def drift(engine: Engine, key: int) -> list[Feature] | None:
             select(features.c.payload).where(features.c.run_id == key))]
 
 
-def alert_history(engine: Engine) -> list[Alert]:
+def alert_history(engine: Engine, limit: int, offset: int) -> Page[Alert]:
     with engine.connect() as conn:
-        return [Alert(id=r.id, run_id=r.run_id, resolved_at=r.resolved_at, **r.payload)
-                for r in conn.execute(select(alerts).order_by(alerts.c.id.desc()))]
+        total = conn.scalar(select(func.count()).select_from(alerts))
+        query = select(alerts).order_by(alerts.c.id.desc()).limit(limit).offset(offset)
+        items = [Alert(id=r.id, run_id=r.run_id, resolved_at=r.resolved_at, **r.payload)
+                 for r in conn.execute(query)]
+        return Page[Alert](items=items, total=total, limit=limit, offset=offset)
 
 
 def resolve(engine: Engine, key: int) -> Alert | None:

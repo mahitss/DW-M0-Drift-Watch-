@@ -1,6 +1,7 @@
 """JSON contracts shared by FastAPI and the persistence boundary."""
 
 from datetime import date
+from typing import Generic, TypeVar
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator, model_validator
@@ -62,6 +63,23 @@ class Health(Contract):
     model_a: bool
     model_b: bool
     dataset: bool
+    auth_enabled: bool
+
+
+class Readiness(Contract):
+    status: Literal["ready", "not_ready"]
+    database: bool
+    artifacts: bool
+
+
+T = TypeVar("T")
+
+
+class Page(Contract, Generic[T]):
+    items: list[T]
+    total: int
+    limit: int
+    offset: int
 
 
 class Model(Contract):
