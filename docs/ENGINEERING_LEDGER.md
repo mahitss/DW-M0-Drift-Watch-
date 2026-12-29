@@ -201,7 +201,7 @@
 - Merged at `4f882f4`. [GitHub Actions CI](https://github.com/mahitss/DW-M0-Drift-Watch-/actions/runs/52568092116)
   passed in 51 seconds.
 
-## DW-M017 | Grafana persistence, security triage and portfolio walkthrough
+## DW-M017 | APPROVED | Grafana persistence, security triage and portfolio walkthrough
 
 - Started from clean main `4f882f4` on `feat/dw-m017-grafana-security-showcase`.
   No v1.6.0 tag existed. The latest local tag remained v1.3.1.
@@ -219,3 +219,14 @@
   The temporary project and volume were removed.
 - Final `pytest -v` with PostgreSQL 16.16 enabled reported
   `193 passed, 1 warning in 251.81s (0:04:11)`. Level 3 remains appropriate.
+- Approved at `dbff9cb`, merged as `72a6f67`. [Merge CI](https://github.com/mahitss/DW-M0-Drift-Watch-/actions/runs/52574365373) passed.
+
+## DW-M018 | v1.6.0 release alignment
+
+- Started on clean main at `72a6f67`. Aligned package, OpenAPI, Compose,
+  CI and restart test versions and drafted [GitHub release notes](GITHUB_RELEASE_v1.6.0.md).
+- PostgreSQL 16.16 enabled. Local `pytest -v` reported
+  `193 passed, 1 warning in 120.58s (0:02:00)`. Observability Compose
+  configuration validated. All three frozen artifact hashes matched.
+- Gate the annotated v1.6.0 tag on a successful main CI run for the same
+  SHA. Preserve the five earlier tags.

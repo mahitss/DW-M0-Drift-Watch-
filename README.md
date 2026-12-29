@@ -1,24 +1,18 @@
-# DriftWatch | Local monitoring and observability
+# DriftWatch v1.6.0 | Local monitoring and observability
 
 [Architecture and interview demo](docs/ARCHITECTURE_AND_DEMO.md) ·
 [Security triage](docs/SECURITY.md) · [Release evidence](docs/RELEASE_REPORT.md)
 
-DW-M016 adds [background webhook retries](#optional-alert-webhook) and
-[Prometheus and Grafana](#optional-prometheus-and-grafana). Final local
-`pytest -v` with PostgreSQL 16.16 enabled reported
-`193 passed, 1 warning in 204.71s (0:03:24)`.
+Monitor hourly demand forecasts or compare two numeric CSV batches.
+The [v1.6.0 release notes](docs/GITHUB_RELEASE_v1.6.0.md) cover scoped
+API keys, [background webhook retries](#optional-alert-webhook) and
+[Prometheus and Grafana](#optional-prometheus-and-grafana).
 
-DW-M012 and DW-M013 are **APPROVED**. DW-M014 packages the
-[Tesla T4 shadow results](docs/MODEL_A_GPU_SHADOW_REPORT.md) and
-[draft release notes](docs/GITHUB_RELEASE_v1.4.0.md). LightGBM reduced test
+In the [Tesla T4 shadow study](docs/MODEL_A_GPU_SHADOW_REPORT.md), LightGBM reduced test
 MAE from 30.7463 to 30.5489 (−0.64%) and remains shadow-only. Frozen Model A
 continues serving. Model B remains **EXPERIMENTAL**.
 
-DW-M014 verification passed **174/174 standard tests** with one deprecation
-warning. The default run skipped the optional database test, which passed
-separately. The [release report](docs/RELEASE_REPORT.md) separates the v1.3.1 Docker
-Compose, PostgreSQL 16 and Chromium checks from the new Streamlit AppTest
-and two-worker PostgreSQL 16.16 smoke test. To repeat the latter, set
+To include the two-worker PostgreSQL concurrency check, set
 `DRIFTWATCH_PG_TEST_URL` to a PostgreSQL 16 test database where the role
 can create schemas and run `pytest -v tests/test_pg_concurrency.py`.
 The test starts two local API processes and drops its random schema on exit.
@@ -61,7 +55,7 @@ Independent production failure logs are still needed.
 
 ## Docker Compose quickstart
 
-The API and dashboard share `driftwatch:1.3.1`. Check the API version at
+The API and dashboard share `driftwatch:1.6.0`. Check the API version at
 `/openapi.json` under `info.version`. The opt-in PostgreSQL 16 check uses
 the built image, local data and frozen models, and free loopback ports 8000
 and 8501. Run `docker compose --profile postgres config --quiet`, then

@@ -74,10 +74,10 @@ def test_postgres_restart(monkeypatch):
         monkeypatch.setenv("DRIFTWATCH_ALERT_WEBHOOK_URL", "https://receiver.invalid/notify")
         compose("up", "-d", "--wait", "--no-build")
         assert compose("exec", "-T", "api", "python", "-c",
-                       "from importlib.metadata import version; print(version('driftwatch'))") == "1.3.1"
+                       "from importlib.metadata import version; print(version('driftwatch'))") == "1.6.0"
         with httpx.Client(base_url="http://127.0.0.1:8000", trust_env=False, timeout=60) as api:
             assert api.get("http://127.0.0.1:8501/").status_code == 200
-            assert api.get("/openapi.json").json()["info"]["version"] == "1.3.1"
+            assert api.get("/openapi.json").json()["info"]["version"] == "1.6.0"
             health = api.get("/health")
             assert health.json()["webhook_enabled"] is True
             assert "receiver.invalid" not in health.text

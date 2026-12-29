@@ -3,7 +3,7 @@
 **Scope:** Local research service, Python source and hashed dependency lock.
 Two findings remain open. Neither scan produced a clean exit. This review
 does not cover the host OS, image packages, Grafana plugins or penetration
-testing. The version in the application metadata remains 1.3.1.
+testing. DW-M018 aligned application metadata to 1.6.0 without changing the audited lock.
 
 ## Reproduction and findings
 

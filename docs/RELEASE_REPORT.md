@@ -1,10 +1,28 @@
-# DriftWatch | EOS v1.0 Engineering Release Report
+# DriftWatch v1.6.0 | EOS v1.0 Engineering Release Report
+
+## DW-M018 | Release gate
+
+The package, FastAPI metadata, both Compose image references, CI and
+the separate PostgreSQL restart assertions agree on `1.6.0`.
+The [release notes](GITHUB_RELEASE_v1.6.0.md) cover changes since v1.3.1.
+The local run used Python 3.12.13, pytest 9.0.3 and PostgreSQL 16.16
+with the two-worker test enabled.
+
+```text
+================= 193 passed, 1 warning in 120.58s (0:02:00) ==================
+```
+
+The warning concerns Starlette TestClient and HTTPX. The observability
+Compose configuration validated with exit 0. The frozen Model A, Model B
+and Colab ZIP checksums were unchanged. No fresh release-image build,
+restart test or browser run is claimed for this metadata update.
+An annotated tag requires a green DriftWatch CI run on the exact main commit.
 
 ## DW-M017 | Disk-backed observability
 
 **DW-M016 APPROVED** at `4f882f496b50960efbf8a3facf5e0bfe471ea8ea`.
 The [merge CI run](https://github.com/mahitss/DW-M0-Drift-Watch-/actions/runs/52568092116)
-passed. The current work is local. No v1.6.0 tag was found.
+passed. At the start of DW-M017 no v1.6.0 tag existed.
 See [security triage](SECURITY.md) and [architecture and demo](ARCHITECTURE_AND_DEMO.md).
 
 ### Cold-start diagnosis
@@ -193,7 +211,7 @@ container OS packages and Grafana plugins. `uv pip check` reported
 
 DW-M012 and DW-M013 are **APPROVED**. DW-M014 started from clean main
 `8749b41a693632acd4a7e12f1b1c1d039ab39460`. The [draft release](GITHUB_RELEASE_v1.4.0.md)
-retains the v1.3.1 runtime version pending alignment. Published-tag
+retained the v1.3.1 runtime version until DW-M018. Published-tag
 evidence below applies to the named builds only.
 
 ## 1. Repository integrity
@@ -500,8 +518,6 @@ process-local quotas are insufficient for public multi-tenant deployment.
 
 ## 10. Final verdict
 
-**Level 3 — Local Research Complete.** Preserve the published tags. The
-v1.3.1 stack and Chromium results remain historical. Before the next release,
-align package, FastAPI, Compose, CI and version assertions, then verify
-the candidate image, browser workflow and hosted CI. Sustained load,
+**Level 3 — Local Research Complete.** Version alignment is complete.
+The stack and browser results apply to the builds named above. Sustained load,
 centralized role management and native TLS remain outside this certification.
