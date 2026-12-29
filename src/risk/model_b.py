@@ -1,5 +1,7 @@
 """Experimental next-window risk on controlled, time-separated UCI replays."""
 
+import argparse
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -8,7 +10,7 @@ import joblib
 import numpy as np
 import pandas as pd
 import yaml
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (auc, brier_score_loss, f1_score, precision_recall_curve,
@@ -55,7 +57,7 @@ def metrics(y: pd.Series, probabilities: np.ndarray, threshold: float = .5) -> d
 
 
 def fit_models(train: pd.DataFrame, y: pd.Series, cal: pd.DataFrame, labels: pd.Series,
-               seed: int = 42) -> dict[str, CalibratedRisk]:
+               seed: int = 42, *, include_hist: bool = False) -> dict[str, CalibratedRisk]:
     """Fit preprocessors exclusively on fit episodes and sigmoid on calibration."""
     candidates = {
         "LogisticRegression": make_pipeline(SimpleImputer(strategy="median"), StandardScaler(),
@@ -64,6 +66,11 @@ def fit_models(train: pd.DataFrame, y: pd.Series, cal: pd.DataFrame, labels: pd.
                                       RandomForestClassifier(n_estimators=150, min_samples_leaf=3,
                                                              random_state=seed, n_jobs=1)),
     }
+    if include_hist:
+        candidates["HistGradientBoosting"] = make_pipeline(
+            SimpleImputer(strategy="median"),
+            HistGradientBoostingClassifier(random_state=seed, min_samples_leaf=5,
+                                           early_stopping=False))
     return {name: CalibratedRisk(model, train, y, cal, labels)
             for name, model in candidates.items()}
 
@@ -88,12 +95,71 @@ def scenarios(block: pd.DataFrame, size: int, strength: float) -> dict[str, pd.D
     return episodes
 
 
-def run() -> None:
+def select_threshold(labels: pd.Series, scores: np.ndarray, max_far: float = .25) -> float:
+    """Maximize calibration recall, then minimize FAR, then prefer higher cutoffs."""
+    y = np.asarray(labels)
+    p = np.asarray(scores, dtype=float)
+    if y.ndim != 1 or p.shape != y.shape or set(y) != {0, 1}:
+        raise ValueError("Aligned calibration scores and both binary classes required")
+    if not 0 <= max_far <= 1 or not ((p >= 0) & (p <= 1)).all():
+        raise ValueError("Invalid probabilities or FAR budget")
+    feasible = []
+    for cutoff in np.unique(np.append(p, 1.0)):
+        predicted = p >= cutoff
+        far = predicted[y == 0].mean()
+        if far <= max_far:
+            feasible.append((predicted[y == 1].mean(), -far, float(cutoff)))
+    if not feasible:
+        raise ValueError("No feasible probability cutoff")
+    return max(feasible)[2]
+
+
+def expanded_episodes(block: pd.DataFrame, size: int, seed: np.random.SeedSequence,
+                      repetitions: int, control: bool = True):
+    """Independent intervention draws conditional on a shared chronological block."""
+    if control:
+        yield "normal", block.copy()
+    n = len(block) - size
+    t = np.arange(len(block)) - size
+    for i, child in enumerate(seed.spawn(4 * repetitions)):
+        family = ("gradual", "sudden", "concept", "recovery")[i % 4]
+        rng = np.random.default_rng(child)
+        intensity = rng.uniform(.25, 1.)
+        onset = rng.integers(0, int(.65 * n))
+        duration = rng.integers(int(.20 * n), int(.65 * n) + 1)
+        progress = (t - onset) / duration
+        weight = intensity * ((progress >= 0) & (progress < 1))
+        if family == "gradual":
+            weight *= progress
+        elif family == "recovery":
+            weight *= 1 - progress
+        episode = block.copy()
+        if family != "concept":
+            episode["hum"] *= 1 - .8 * weight
+            episode["temp"] *= 1 - .6 * weight
+        if family in {"concept", "recovery"}:
+            peak = episode.hr.isin([7, 8, 9, 16, 17, 18])
+            episode["cnt"] += np.rint(300 * weight * peak).astype(int)
+        yield f"{family}-{i // 4}", episode
+
+
+def operating_points(models: dict[str, CalibratedRisk], calibration: pd.DataFrame,
+                     labels: pd.Series) -> dict[str, float]:
+    """Select one cutoff per frozen classifier without an evaluation input."""
+    return {name: select_threshold(labels, model.predict_proba(calibration)[:, 1])
+            for name, model in models.items()}
+
+
+def run(tune: bool = False) -> None:
     config = yaml.safe_load(Path("configs/config.yaml").read_text(encoding="utf-8"))
     policy = config["risk"]
     size = policy["window_size"]
     split = config["split"]
     raw = pd.read_csv("data/raw/hour.csv")
+    if tune:
+        meta = json.loads(Path("artifacts/model_a_metrics.json").read_text(encoding="utf-8"))
+        if hashlib.sha256(Path("data/raw/hour.csv").read_bytes()).hexdigest() != meta["sha256"]:
+            raise ValueError("Source differs from the Model A snapshot")
     train, val, test = chronological_split(raw, split["train"], split["val"], split["test"])
     if (train.rows, val.rows, test.rows) != (12165, 2606, 2608) or size != 200:
         raise ValueError("Replay requires the frozen DW-M001.2 split and 200-row windows")
@@ -110,25 +176,50 @@ def run() -> None:
     baseline = float((base.cnt - base_pred).abs().mean())
     print(f"baseline_mae={baseline:.8f} size={size} alpha={policy['alpha']} delta={policy['delta']}")
 
-    def replay(stage: str, block: pd.DataFrame, strength: float) -> tuple:
+    def replay(stage: str, trajectories) -> tuple:
         pairs, windows = [], {}
-        for name, episode in scenarios(block, size, strength).items():
+        for name, episode in trajectories:
             z = monitoring_windows(episode.iloc[size:], predict(episode).iloc[size:],
                                    ref, ref_pred, forest, config, labeled=True)
             windows[name] = z
             pairs.append(next_window(z, baseline, policy))
         x, y = [pd.concat(items, ignore_index=True) for items in zip(*pairs)]
+        positive = sum(bool(target.any()) for _, target in pairs)
         print(f"{stage}: pairs={len(y)} failures={int(y.sum())} "
-              f"episodes={len(windows)} strength={strength}")
+              f"episodes={len(windows)} episodes_with_failure={positive}")
         return x, y, windows
 
-    x, y, _ = replay("fit", val.frame.iloc[size:8*size], .85)
-    cal, labels, _ = replay("calibration", val.frame.iloc[8*size:13*size], 1.0)
+    fit_block = val.frame.iloc[size:8*size]
+    cal_block = val.frame.iloc[8*size:13*size]
+    if tune:
+        seed = config["project"]["random_seed"]
+        streams = np.random.SeedSequence(seed).spawn(4)
+        print("EXPERIMENTAL | recall subject to calibration FAR <= 0.25", flush=True)
+        x, y, _ = replay("fit", expanded_episodes(fit_block, size, streams[0], 5))
+        cal, labels, _ = replay("sigmoid", expanded_episodes(cal_block, size, streams[1], 3, False))
+        models = fit_models(x, y, cal, labels, seed, include_hist=True)
+        tune_x, tune_y, _ = replay("cutoff", expanded_episodes(cal_block, size, streams[2], 5))
+        cutoffs = operating_points(models, tune_x, tune_y)
+        for name, model in models.items():
+            score = metrics(tune_y, model.predict_proba(tune_x)[:, 1], cutoffs[name])
+            print(f"{name} threshold={cutoffs[name]} calibration_recall={score['recall']} "
+                  f"calibration_FAR={score['false_alarm_rate']}", flush=True)
+        # Never pass held-out data to the fitter, calibrator or threshold search.
+        held, truth, _ = replay("held_out", expanded_episodes(
+            test.frame.iloc[:13*size], size, streams[3], 5))
+        for name, model in models.items():
+            probs = model.predict_proba(held)[:, 1]
+            for label, threshold in (("default", .5), ("selected", cutoffs[name])):
+                print(name, label, threshold, json.dumps(metrics(truth, probs, threshold)))
+        return
+
+    x, y, _ = replay("fit", scenarios(fit_block, size, .85).items())
+    cal, labels, _ = replay("calibration", scenarios(cal_block, size, 1.).items())
     models = fit_models(x, y, cal, labels, config["project"]["random_seed"])
     # Predeclare the interpretable baseline as the artifact, never select on holdout.
     chosen = "LogisticRegression"
     selected = models[chosen]
-    held, truth, episodes = replay("held_out", test.frame.iloc[:13*size], .95)
+    held, truth, episodes = replay("held_out", scenarios(test.frame.iloc[:13*size], size, .95).items())
     results: dict[str, Any] = {}
     for name, model in models.items():
         probs = model.predict_proba(held)[:, 1]
@@ -159,5 +250,8 @@ def run() -> None:
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--tune", action="store_true", help="Run non-deploying operating-point study")
+    args = parser.parse_args()
     with threadpool_limits(limits=2):
-        run()
+        run(tune=args.tune)
