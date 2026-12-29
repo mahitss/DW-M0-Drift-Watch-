@@ -126,10 +126,30 @@
 - After local verification at `642abbe`, advanced the package, API, Compose
   images and version assertions to 1.3.1 for the patch release.
 
-## DW-M012 | Published release verification
+## DW-M012 | APPROVED | Published release verification and Colab
 
 - Verified the exact DW-M011 merge and v1.3.1 tag at `2d5de3b`. All 149
   regression tests, the separate PostgreSQL restart test and PostgreSQL-backed
   Playwright smoke passed. See [release evidence](RELEASE_REPORT.md).
 - Pinned both CI actions to Node 24 releases after the tagged run. Hosted
   confirmation of the revised workflow is pending.
+- Verification merged at `e26b9ad`, followed by the Colab notebook at
+  `df7ab95`. See the [Tesla T4 results](MODEL_A_GPU_SHADOW_REPORT.md).
+
+## DW-M013 | APPROVED | Colab shadow comparison
+
+- Merged at `8749b41`. The authenticated API and Streamlit AppTest verified
+  the CUDA bundle and both charts. LightGBM recorded 33.3347 validation MAE,
+  30.5489 test MAE and 0.9481 test R². The 0.64% reduction from frozen
+  30.7463 does not justify an extra serving dependency. No promotion.
+
+## DW-M014 | Local verification and v1.4.0 draft
+
+- All 174 standard tests passed with one TestClient deprecation warning.
+  The sole default skip passed separately against PostgreSQL.
+
+- Branched from `8749b41`. Two Uvicorn processes against Docker PostgreSQL
+  16.16 returned 18 concurrent HTTP 200 responses, 12 runs and 12 distinct
+  alerts. See [test evidence](RELEASE_REPORT.md#5-testing-evidence).
+- Prepared [release notes](GITHUB_RELEASE_v1.4.0.md). Model B remains
+  **EXPERIMENTAL**. Version alignment and release approval remain open.

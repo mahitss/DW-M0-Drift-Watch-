@@ -1,4 +1,9 @@
-# DriftWatch v1.3.1 | EOS v1.0 Engineering Release Report
+# DriftWatch v1.4.0 candidate | EOS v1.0 Engineering Release Report
+
+DW-M012 and DW-M013 are **APPROVED**. DW-M014 started from clean main
+`8749b41a693632acd4a7e12f1b1c1d039ab39460`. The [draft release](GITHUB_RELEASE_v1.4.0.md)
+retains the v1.3.1 runtime version pending alignment. Published-tag
+evidence below applies to the named builds only.
 
 ## 1. Repository integrity
 
@@ -9,6 +14,12 @@ remote tag target. The image and tests used that tree before the CI and
 documentation edits. DW-M011 evidence at `642abbe` is historical.
 
 ## 2. Product completeness
+
+**DW-M014 · VERIFIED locally.** The [Tesla T4 shadow report](MODEL_A_GPU_SHADOW_REPORT.md)
+records a validation winner of LightGBM with test MAE 30.5489 versus frozen
+30.7463 (−0.64%). The authenticated comparison endpoint returned HTTP 200
+and Streamlit AppTest verified the MAE and R² charts. LightGBM stays offline.
+The new charts have no fresh Chromium certification.
 
 **VERIFIED locally.** The [PRD](PRD.md) monitoring workflow covers chronological
 bike replay, feature drift, anomaly scoring, labeled performance, experimental
@@ -84,6 +95,22 @@ includes DNS. A process holds up to 16 pending sends. Restarts and overload
 can lose notifications. Enabled indicates configuration only.
 
 ## 5. Testing evidence
+
+**DW-M014 · 174/174 standard tests passed.** Python 3.12.13, pytest 8.3.3.
+The default `pytest -v` collected 175 items and reported
+`174 passed, 1 skipped, 1 warning in 174.48s (0:02:54)`. The only skip
+was the opt-in check below. Starlette warned about TestClient using HTTPX.
+
+**DW-M014 · PostgreSQL 16.16 VERIFIED.** A disposable Docker container
+served two separately started host Uvicorn processes. With
+`DRIFTWATCH_PG_TEST_URL` set, `pytest -v tests/test_pg_concurrency.py`
+reported **1 passed in 60.19s (0:01:00)**. Three waves of six requests
+covered six empty-batch runs, six shifted CSV pairs and six history reads.
+All 18 returned 200. Each read matched its snapshot count. Both workers
+returned all 12 runs in descending ID order across pages of three, then
+empty pages. All 12 distinct alerts mapped one-to-one to runs. The schema
+and container were removed. This smoke test excludes simultaneous startup,
+sustained throughput, inference load and distributed rate limiting.
 
 **DW-M012 · exact v1.3.1 VERIFIED** with Python 3.12.13. Both commands
 returned 0. The opt-in PostgreSQL test runs separately. Both warnings are
@@ -282,7 +309,8 @@ process-local quotas are insufficient for public multi-tenant deployment.
 
 ## 10. Final verdict
 
-**Level 3 — Local Research Complete.** The published v1.3.1 release passed
-the local stack and browser checks. Preserve both existing tags.
-Public deployment remains outside this certification. Load testing, browser
-coverage beyond a smoke test and operational access controls remain open.
+**Level 3 — Local Research Complete.** Preserve the published tags. The
+v1.3.1 stack and Chromium results remain historical. Before tagging v1.4.0,
+align package, FastAPI, Compose, CI and version assertions, then verify
+the candidate image, browser workflow and hosted CI. Sustained load,
+RBAC and native TLS remain outside this certification.
