@@ -18,10 +18,11 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from src.data import second_dataset
+from src.models import colab_bundle
 
 from . import db, service, upload, reports, webhooks
 from .auth import Access
-from .schemas import (Alert, DigitsBenchmark, Feature, Health, Latest, Model, Page,
+from .schemas import (Alert, BenchmarkModel, ColabComparison, DigitsBenchmark, Feature, Health, Latest, Model, Page,
                       Readiness, Request, Run)
 
 
@@ -112,6 +113,23 @@ def models() -> list[Model]:
     with app.state.db.connect() as conn:
         return [Model(**p) for p in conn.scalars(
             select(db.registry.c.payload).order_by(db.registry.c.name))]
+
+
+@app.get("/models/colab-comparison")
+def colab_comparison(response: Response) -> ColabComparison:
+    """Report offline results only. No external model enters the serving path."""
+    response.headers["Cache-Control"] = "no-store"
+    meta = next(m.metadata for m in models() if m.name == "model_a")
+    baseline = None
+    if (meta.get("winner") == "HistGradientBoosting + lags"
+            and meta.get("sha256") == colab_bundle.DATA_SHA):
+        baseline = BenchmarkModel(name="HistGradientBoostingRegressor",
+                                  validation=meta["validation"][meta["winner"]], test=meta["test"])
+    path = service.ART / "colab_gpu"
+    archive = service.ART / "driftwatch_colab_gpu.zip"
+    if not path.exists() and not path.is_symlink() and archive.exists():
+        path = archive
+    return ColabComparison(baseline=baseline, **colab_bundle.load_bundle(path))
 
 
 @app.get("/benchmarks/second-dataset")

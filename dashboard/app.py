@@ -170,6 +170,62 @@ def benchmark(latest):
                "there is insufficient evidence for drift. Rates across datasets are not directly comparable.")
 
 
+def shadow_benchmark():
+    st.divider()
+    st.subheader("Colab GPU Shadow Comparison")
+    st.caption("Shadow only · Model A v1.3.1 remains the serving model until manual promotion. "
+               "This view reads offline results and never executes a downloaded model.")
+    result = api("/models/colab-comparison")
+    if result["status"] == "UNAVAILABLE":
+        st.info("Extract the trusted Colab ZIP into `artifacts/` so that "
+                "`artifacts/colab_gpu/checksums.json` sits alongside the reports and winner files. "
+                "Alternatively place `driftwatch_colab_gpu.zip` directly in `artifacts/`.")
+    elif result["status"] == "INVALID":
+        st.error("Bundle verification failed. Check the notebook version, manifest and file integrity. "
+                 "Replace the entire bundle with a fresh export.")
+    if st.button("Recheck Colab bundle"):
+        st.rerun()
+    if result["status"] != "VERIFIED":
+        return
+    device = "CUDA runtime" if result["device"] == "cuda" else "CPU diagnostic"
+    st.caption(f"Verified checksums and report format · {device} · "
+               "Checksums alone cannot authenticate the publisher.")
+    names = {"HistGradientBoosting": "Colab HGB", "MLP": "PyTorch MLP"}
+    winner = result["winner"]
+    baseline = result["baseline"]
+    selected = next(c for c in result["candidates"] if c["name"] == winner)
+    left, right = st.columns(2)
+    if baseline:
+        left.metric("Frozen HGB · Test MAE", f"{baseline['test']['MAE']:.4f}")
+    else:
+        left.info("Frozen v1.3.1 metrics unavailable.")
+    right.metric(f"{names.get(winner, winner)} · Winner Test MAE", f"{selected['test']['MAE']:.4f}")
+    rows = []
+    for model in ([baseline] if baseline else []) + result["candidates"]:
+        label = "Frozen HGB" if model is baseline else names.get(model["name"], model["name"])
+        for split in ("validation", "test"):
+            if model[split] is not None:
+                rows.append(dict(Model=label, Split=split.title(), **model[split]))
+    frame = pd.DataFrame(rows)
+    st.caption("Lower MAE and higher R² are better. Only the validation winner received a "
+               "Colab Test score. Missing bars represent unevaluated candidates.")
+    for col, metric, title in zip(st.columns(2), ("MAE", "R2"), ("MAE · rentals/hour", "R²")):
+        fig = px.bar(frame, y="Model", x=metric, color="Split", barmode="group", orientation="h",
+                     color_discrete_map={"Validation": "#38868c", "Test": "#d98336"},
+                     text_auto=".4f", title=title)
+        fig.update_layout(legend=dict(orientation="h", title=None, y=-.2), yaxis_title=None,
+                          xaxis_title=None, height=390, margin=dict(l=0, r=12, t=48, b=8))
+        fig.update_yaxes(autorange="reversed")
+        col.plotly_chart(fig, width="stretch", key=f"shadow-{metric}")
+    st.dataframe(frame, hide_index=True, width="stretch")
+    detail = result["shap_comparison"]
+    with st.expander("Winner explanation · SHAP vs. median replacement"):
+        st.caption(f"{detail['method']} · validation row {detail['validation_index']} · rentals/hour. "
+                   "Median replacement effects need not sum to the prediction.")
+        effects = pd.DataFrame.from_dict(detail["effects"], orient="index")
+        st.dataframe(effects.sort_values("absolute_difference", ascending=False), width="stretch")
+
+
 def badge(level):
     color = {"WARNING": "orange", "CRITICAL": "red", "INFO": "blue",
              "RECOVERY": "green", "NORMAL": "green"}.get(level, "gray")
@@ -338,6 +394,7 @@ with perf:
             st.json({"validation": meta["validation"], "test": meta["test"]})
     else:
         st.info("Model A evaluation metadata is unavailable.")
+    shadow_benchmark()
 
 with risk:
     st.markdown("### Next-window failure risk  :orange-badge[EXPERIMENTAL]")
