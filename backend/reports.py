@@ -11,6 +11,9 @@ def markdown(run, features, alert):
     def show(value):
         return "N/A" if value is None else str(value)
 
+    def label(name):
+        return "".join(c if c.isalnum() or c in " _-" else f"&#{ord(c)};" for c in name)
+
     lines = [
         f"# DriftWatch incident report · Run {run.id}", "",
         f"Recorded {run.created_at} · Source `{run.source}` · Window {run.window} · "
@@ -22,7 +25,7 @@ def markdown(run, features, alert):
         "|---|---|---|---|---|---|---|---|",
     ]
     for f in features:
-        lines.append("| " + " | ".join(map(show, (f.name, f.status, f.test, f.statistic,
+        lines.append("| " + " | ".join(map(show, (label(f.name), f.status, f.test, f.statistic,
                                                   f.psi, f.js, f.wasserstein, f.q_value))) + " |")
     lines.extend(["", "## Quality and anomalies", "",
                   "N/A indicates an unavailable measurement or a count absent from historical records.", ""])

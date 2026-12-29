@@ -1,10 +1,10 @@
-# DriftWatch v1.2.0 candidate | EOS v1.0 Engineering Release Report
+# DriftWatch v1.3.0 readiness | EOS v1.0 Engineering Release Report
 
 ## 1. Repository integrity
 
 **VERIFIED locally.** [DriftWatch](https://github.com/mahitss/DW-M0-Drift-Watch-)
-branch `feat/dw-m009-upload-reports-e2e` started from clean main
-`e50d8d392d2b977875b2324160e8415874e20c1c` (v1.1.0). That merge passed
+branch `feat/dw-m010-pair-webhooks-concurrency` started from clean main
+`9ff2d51ce110a622d36446ba135b685e99ec5bbe` (v1.2.0). That merge passed
 hosted CI. This candidate is local and untagged.
 
 ## 2. Product completeness
@@ -20,6 +20,10 @@ DW-M009 adds custom batch monitoring and Markdown and JSON incident reports.
 Reports join immutable decisions and per-feature statistics to current alert
 resolution. Historical counts absent from storage are marked N/A. Each upload
 is independent. Its alert has no prior confirmation windows.
+
+DW-M010 adds `POST /monitor/compare` using an uploaded reference. No bike
+data, labels or models are needed. Pair records carry custom_pair and
+UNAVAILABLE_CUSTOM_PAIR. These comparisons cannot establish model failure.
 
 ## 3. Architecture review
 
@@ -39,28 +43,73 @@ on the corresponding training columns and scores complete rows. A score
 can exist even with insufficient drift evidence. Neither frozen prediction
 model runs on uploads. Risk status is UNAVAILABLE_CUSTOM_BATCH.
 
+For pairs, the service matches trimmed numeric headers case sensitively.
+Text and mixed columns are excluded. Remove numeric IDs before upload.
+Drift needs 200 observed values per feature per sample. Neutral internal
+labels avoid UCI range rules. Only complete reference rows train Isolation
+Forest. Without complete rows on both sides the anomaly rate is unavailable.
+
 ## 4. Security assessment
 
 **VERIFIED locally.** DW-M007.1 (`7072615`) introduced optional X-API-Key
 authentication. The benchmark rejects missing and incorrect keys when enabled.
 Health and readiness probes remain public. Without DRIFTWATCH_API_KEY the
 service is open. Keep it on loopback. Prefer environment credentials because
-CLI arguments can appear in shell history. Replay and upload share 30 requests per
+CLI arguments can appear in shell history. The three monitoring POST routes share 30 requests per
 peer per rolling minute per process. Restarting resets the quota.
 Raw CSVs, local SQLite, .env and both model binaries are ignored. SHA-256
 checks before and after replay matched for both frozen models.
 
-The API accepts a single multipart file in memory. It limits the request to
-5 MiB plus 8 KiB for framing and the CSV to 5 MiB. It validates .csv, CSV
+The API accepts one or two multipart files in memory. It limits the request to
+5 MiB plus 8 KiB for framing per file and each CSV to 5 MiB. It validates .csv, CSV
 media type, UTF-8, distinct allowlisted headers, row widths and numeric cells.
 Blank cells count as missing. Nonfinite values and magnitudes above 1e30
 are rejected. Out-of-range weather is counted. The database contains
 aggregates, never the uploaded file, filename or row-level scores. Aggregates
 can reveal information about small or homogeneous batches. Protect exports.
 
+Pair uploads require exactly one reference_file and one current_file.
+They reject bike leakage fields regardless of case and allow up to 512
+columns per file. Feature names are retained and escaped in Markdown.
+
+Webhook delivery defaults off. Only committed WARNING and CRITICAL decisions
+trigger notification. The dispatcher checks every DNS answer, connects to a
+validated IP and preserves the TLS hostname. HTTPS and public destinations
+are required by default. The explicit local override permits HTTP and local
+addresses. Keep it disabled in shared deployments. No redirects, environment
+proxies or retries. Optional HMAC-SHA256 signs the exact JSON bytes. Failures
+log a reason and run ID without URLs or credentials. The five-second deadline
+includes DNS. A process holds up to 16 pending sends. Restarts and overload
+can lose notifications. Enabled indicates configuration only.
+
 ## 5. Testing evidence
 
-**VERIFIED locally.** Full `pytest -v` run with 97 existing and 19 new cases.
+**DW-M010 VERIFIED locally.** All 116 previous cases and 33 new cases passed.
+
+```text
+================== 149 passed, 1 warning in 84.75s (0:01:24) ==================
+```
+
+Each concurrency test ran eight threads against one FastAPI TestClient and
+a fresh file-backed SQLite database. Twelve empty-batch writes to one stream
+and twelve paginated reads exercised transaction and quota handling.
+
+| Limit per minute | Successful writes | HTTP 429 | Successful reads | HTTP 500 |
+| ---: | ---: | ---: | ---: | ---: |
+| 20 | 12 | 0 | 12 | 0 |
+| 5 | 5 | 7 | 12 | 0 |
+
+Page totals and rows matched one snapshot. Every accepted write had one
+alert. This checks single-process behavior only. It does not establish
+throughput under model inference, multiple workers or PostgreSQL contention.
+
+The loopback test explicitly enabled local HTTP, verified the signature
+on the received bytes and held the response open while monitoring returned.
+Mocked transport checks covered selective delivery, DNS pinning, mixed
+public/private answers, redirects, timeout and HTTP 500. External HTTPS
+delivery was not exercised. Python compilation and Compose config passed.
+
+**DW-M009 historical evidence.** Full `pytest -v` run with 97 existing and 19 new cases.
 The warning concerns the Starlette TestClient httpx dependency.
 
 ```text
@@ -89,7 +138,11 @@ It downloaded and inspected Markdown from Overview and JSON from Alerts.
 This is a functional check, with no claim of cross-browser or visual coverage.
 To repeat, install Python Playwright and Chromium separately. With an empty
 isolated stack on the default loopback ports and the same DRIFTWATCH_API_KEY
-in the shell as the API, run `python scripts/browser_smoke.py`. It creates one run.
+in the shell as the API, run `python scripts/browser_smoke.py`. The extended
+DW-M010 check creates two runs. Against local Uvicorn and Streamlit it passed
+the original downloads, submitted two 205-row latency CSVs, verified DRIFT,
+selected Wasserstein and checked the chart, anomaly summary and unavailable
+Model B label. It used temporary SQLite and an ephemeral key.
 
 ## 7. Infrastructure and packaging
 
@@ -97,10 +150,11 @@ SQLite remains the default. Runs and alerts use newest-first SQL pagination
 (default 50, maximum 200). **VERIFIED previously** during DW-M007.1, the
 separate live PostgreSQL 16 test recovered persisted monitoring results and
 alert resolution across restarts. See [hardening evidence](HARDENING_REPORT.md).
-For this candidate the package version is 1.2.0rc1. A PostgreSQL rerun and
-hosted GitHub Actions for this commit are **UNVERIFIED**.
+The inherited package/API version is 1.2.0rc1 and Compose uses 1.2.0-rc.
+Align these and the CI version assertion before tagging. Docker execution,
+PostgreSQL and hosted Actions for DW-M010 are **UNVERIFIED**.
 
-**Docker Compose VERIFIED.** Docker Engine 29.9.3 and Compose v5.7.0 built
+**Docker Compose VERIFIED in DW-M009.** Docker Engine 29.9.3 and Compose v5.7.0 built
 `driftwatch:1.2.0-rc`. The initial dashboard connection closed during startup.
 Adding a Streamlit healthcheck at `/_stcore/health` made Compose wait for
 both services. The clean rerun used `docker compose -p dw009 up -d --wait`,
@@ -148,6 +202,6 @@ process-local quotas are insufficient for public multi-tenant deployment.
 ## 10. Final verdict
 
 **Level 3 — Release Candidate / Local Research Complete.** Review the upload
-contract and require green hosted CI on the merged SHA before tagging v1.2.0.
+contract and require green hosted CI on the merged SHA before tagging v1.3.0.
 Public deployment remains outside this certification. Load testing, browser
 coverage beyond a smoke test and operational access controls remain open.

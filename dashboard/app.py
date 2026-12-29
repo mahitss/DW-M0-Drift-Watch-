@@ -131,7 +131,8 @@ def benchmark(latest):
     result = api("/benchmarks/second-dataset")
     bike, digits = st.columns(2)
     with bike:
-        st.markdown("#### UCI Bike Sharing · reference")
+        st.markdown("#### Latest custom comparison" if latest and latest["source"] == "custom_pair"
+                    else "#### UCI Bike Sharing · reference")
         if latest:
             badge(latest["status"])
             st.write(f"Run #{latest['id']} · {latest['source']} · {latest['rows']} observations")
@@ -233,6 +234,7 @@ overview, drift, perf, risk, alerts, generalization = st.tabs(
      "Generalization Benchmark"])
 with overview:
     st.subheader("Monitoring snapshot")
+    st.caption("Alert webhook · " + ("Enabled" if health["webhook_enabled"] else "Disabled"))
     cards = st.columns(4)
     cards[0].metric("Recorded runs", first["total"])
     cards[1].metric("Latest decision", latest["decision"]["level"] if latest else "—")
@@ -256,7 +258,8 @@ with overview:
                 "against this API, then refresh history.")
 
 with drift:
-    with st.expander("Upload Custom CSV Batch", expanded=bool(uploaded)):
+    pair_run = bool(uploaded and latest and latest["source"] == "custom_pair")
+    with st.expander("Upload Custom CSV Batch", expanded=bool(uploaded and not pair_run)):
         st.caption("UTF-8 CSV · 5 MiB maximum · Use any subset of temp, atemp, hum, windspeed "
                    "on the UCI 0–1 scale. Leave missing cells blank. Each test needs 200 values. "
                    "Only aggregates are saved. Model B is unavailable for custom batches.")
@@ -265,8 +268,23 @@ with drift:
             result = api("/monitor/upload", files={"file": (file.name, file.getvalue(), "text/csv")})
             st.session_state["uploaded_run"] = result["id"]
             st.rerun()
-        if uploaded:
+        if uploaded and not pair_run:
             st.success(f"Recorded CSV run #{uploaded}")
+    with st.expander("Compare Custom Reference vs. Current CSV", expanded=pair_run):
+        st.caption("Two UTF-8 CSVs · 5 MiB per file. Shared numeric headers are matched by name. "
+                   "Leave missing cells blank. Each feature needs 200 observations in both files. "
+                   "Remove cnt, casual, registered and instant. Reports retain feature names.")
+        left, right = st.columns(2)
+        reference = left.file_uploader("Reference CSV", type=["csv"], max_upload_size=5)
+        current_file = right.file_uploader("Current CSV", type=["csv"], max_upload_size=5)
+        if st.button("Compare CSVs", type="primary", disabled=reference is None or current_file is None):
+            result = api("/monitor/compare", files={
+                "reference_file": (reference.name, reference.getvalue(), "text/csv"),
+                "current_file": (current_file.name, current_file.getvalue(), "text/csv")})
+            st.session_state["uploaded_run"] = result["id"]
+            st.rerun()
+        if pair_run:
+            st.success(f"Recorded comparison #{uploaded}")
     st.subheader("Feature distributions")
     if runs:
         by_id = {r["id"]: r for r in runs}
@@ -276,8 +294,16 @@ with drift:
                            format_func=lambda i: f"#{i} · {by_id[i]['source']} · window {by_id[i]['window']}")
         current = by_id[key]
         badge(current["status"])
-        if current["source"] == "custom_csv":
+        if current["source"] in {"custom_csv", "custom_pair"}:
             metrics = current["metrics"]
+            if current["source"] == "custom_pair":
+                st.caption("Model B · UNAVAILABLE_CUSTOM_PAIR · Unlabeled comparison")
+                cols = st.columns(4)
+                cols[0].metric("Reference rows", int(metrics["reference_rows"]))
+                cols[1].metric("Current rows", current["rows"])
+                cols[2].metric("Shared features", int(metrics["shared_features"]))
+                count = metrics["anomaly_count"]
+                cols[3].metric("Anomalies", int(count) if count is not None else "N/A")
             rate = metrics.get("anomaly_rate")
             st.write(f"{current['rows']} rows · {int(metrics['scored_count'])} scored · "
                      + ("Anomaly rate unavailable" if rate is None else f"Anomaly rate {rate:.2%}"))
@@ -287,11 +313,14 @@ with drift:
         if not data.empty:
             data["KS"] = data.statistic.where(data.test == "ks")
             data["signal"] = data.drift.map({True: "Flagged", False: "Clear"})
-            metric = st.radio("Compare", ["KS", "psi", "q_value"], horizontal=True,
-                              format_func=lambda m: {"KS": "KS", "psi": "PSI", "q_value": "BH q-value"}[m])
+            labels = {"KS": "KS", "psi": "PSI", "js": "JS", "wasserstein": "Wasserstein",
+                      "q_value": "BH q-value"}
+            metric = st.radio("Compare", list(labels), horizontal=True, format_func=labels.get)
             valid = data.dropna(subset=[metric])
             if not valid.empty:
-                chart(valid.sort_values(metric), metric, "name", "signal")
+                chart(valid.nlargest(30, metric).sort_values(metric), metric, "name", "signal")
+                if len(valid) > 30:
+                    st.caption("Showing the 30 largest values. The table includes all features.")
             st.dataframe(data.drop(columns="signal"), hide_index=True, width="stretch")
     else:
         st.info("No recorded windows yet.")
