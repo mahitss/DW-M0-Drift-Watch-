@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator, model_validator
 
+from src.models.colab_bundle import Explanation, Scores
+
 Status = Literal["DRIFT", "NO_DRIFT", "PARTIAL", "INSUFFICIENT_EVIDENCE"]
 Level = Literal["NORMAL", "INFO", "WARNING", "CRITICAL", "RECOVERY", "INSUFFICIENT_EVIDENCE"]
 Scenario = Literal["normal", "gradual", "sudden", "concept", "recovery"]
@@ -109,6 +111,22 @@ class Model(Contract):
     status: Literal["available", "missing", "incomplete"]
     experimental: bool
     metadata: dict[str, JsonValue]
+
+
+class BenchmarkModel(Contract):
+    name: str
+    validation: Scores
+    test: Scores | None
+
+
+class ColabComparison(Contract):
+    status: Literal["VERIFIED", "UNAVAILABLE", "INVALID"]
+    shadow_only: Literal[True]
+    baseline: BenchmarkModel | None
+    candidates: list[BenchmarkModel]
+    winner: str | None
+    device: Literal["cuda", "cpu"] | None
+    shap_comparison: Explanation | None
 
 
 class Risk(Contract):

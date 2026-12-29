@@ -145,6 +145,27 @@ freshness and deduplicate run IDs at the receiver. No redirects or retries.
 The dashboard indicates configuration only. Delivery is best effort, with
 a five-second deadline and at most 16 outstanding sends per process.
 
+## Review Colab results without changing serving models
+
+Download the ZIP from [the training notebook](notebooks/driftwatch_colab_gpu.ipynb).
+Place it at `artifacts/driftwatch_colab_gpu.zip` or extract a trusted export into
+`artifacts/` so that `artifacts/colab_gpu/checksums.json` sits next to the reports
+and winner files. The directory takes precedence. Replace it as a whole to avoid
+mixing runs. Keep the original filenames and omit unrelated files.
+
+Open **Performance & Model A → Colab GPU Shadow Comparison** and click
+**Recheck Colab bundle**. The read-only `GET /models/colab-comparison` route
+uses the configured API key policy. It checks the notebook format, dataset
+hash, split, features, metrics, explanation and manifest. It reads ZIPs
+without extraction and hashes checkpoints without executing them. Limits
+are 2 MiB per JSON, 64 MiB per checkpoint and 140 MiB per archive.
+
+**VERIFIED** means the reports and hashes are consistent. A manifest bundled
+with a model cannot prove its origin. Check the source independently. A CPU
+diagnostic is labeled separately. Only the validation winner has a Colab Test
+result. These are offline comparisons. No model is promoted or used for live
+predictions. Do not rename downloaded files to the serving artifact names.
+
 ## Repository map
 
 - `configs/config.yaml` holds dataset, chronological split and future policy settings.
