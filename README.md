@@ -1,4 +1,9 @@
-# DriftWatch | v1.4.0 release candidate
+# DriftWatch | Local monitoring and observability
+
+DW-M016 adds [background webhook retries](#optional-alert-webhook) and
+[Prometheus and Grafana](#optional-prometheus-and-grafana). Final local
+`pytest -v` with PostgreSQL 16.16 enabled reported
+`193 passed, 1 warning in 204.71s (0:03:24)`.
 
 DW-M012 and DW-M013 are **APPROVED**. DW-M014 packages the
 [Tesla T4 shadow results](docs/MODEL_A_GPU_SHADOW_REPORT.md) and
@@ -6,7 +11,7 @@ DW-M012 and DW-M013 are **APPROVED**. DW-M014 packages the
 MAE from 30.7463 to 30.5489 (−0.64%) and remains shadow-only. Frozen Model A
 continues serving. Model B remains **EXPERIMENTAL**.
 
-Local verification passed **174/174 standard tests** with one deprecation
+DW-M014 verification passed **174/174 standard tests** with one deprecation
 warning. The default run skipped the optional database test, which passed
 separately. The [release report](docs/RELEASE_REPORT.md) separates the v1.3.1 Docker
 Compose, PostgreSQL 16 and Chromium checks from the new Streamlit AppTest
@@ -112,6 +117,44 @@ duplicate database samples across workers.
 | `driftwatch_latest_max_psi` | Latest run's maximum PSI, or `NaN` when unavailable |
 | `driftwatch_webhook_deliveries_total` | Claimed delivery attempts including retries, even if interrupted |
 
+### Optional Prometheus and Grafana
+
+From the repository root in PowerShell, with Docker Compose supporting
+environment-backed secrets (tested with v5.7.0) and
+trusted local artifacts, set distinct secrets in the current process.
+The example generates temporary values. Store them in your password manager
+if you need them beyond this session. Use a separate admin or ingest key for
+writes. Configuring only a read key disables authenticated writes.
+
+```powershell
+$env:DRIFTWATCH_READ_API_KEY = [guid]::NewGuid().ToString('N')
+$env:DRIFTWATCH_GRAFANA_PASSWORD = [guid]::NewGuid().ToString('N')
+docker compose --profile observability config --quiet
+docker compose build api
+docker compose --profile observability up -d --wait
+```
+
+Check [Prometheus targets](http://127.0.0.1:9090/targets) for an UP
+`driftwatch` job. Open the [Grafana dashboard](http://127.0.0.1:3000/d/driftwatch)
+as `admin` with the generated Grafana password. Allow two scrapes for the
+request rate. An empty run history has no PSI value. The API receives the
+read key via its environment. Prometheus reads the same key from a Compose
+secret file and sends `X-API-Key` every 15 seconds. Grafana gets a separate
+password file. Avoid printing resolved Compose configuration or logging
+secrets. Treat host and Docker access as privileged.
+
+The profile binds both UIs to loopback. Prometheus has no UI authentication.
+Keep the Compose network trusted. Use `docker compose --profile observability down`
+to stop the services. This local profile does not guarantee retention after
+container removal.
+
+DW-M016 verification used Compose v5.7.0. Configuration validation exited
+0 and Prometheus reported `http://api:8000/metrics up`. Grafana returned
+five panels and all five series with a temporary in-memory database after
+the first disk-backed startup timed out. Allow time for migrations.
+See the [release evidence and audit](docs/RELEASE_REPORT.md#dw-m016-working-tree-evidence)
+for scope and remaining findings.
+
 ## Quickstart replay
 
 With the CSV and trained artifacts in place, activate the local Python environment.
@@ -176,6 +219,8 @@ Configure the API environment before startup. Keep all values out of Git.
 | --- | --- |
 | `DRIFTWATCH_ALERT_WEBHOOK_URL` | Omit to disable. Use a trusted HTTPS receiver on a public address. |
 | `DRIFTWATCH_WEBHOOK_SECRET` | Optional shared signing secret. Set this for authenticated delivery. |
+| `DRIFTWATCH_WEBHOOK_RETRY_WORKER` | Default `false`. Set `true` with a valid destination to poll due rows from API startup. |
+| `DRIFTWATCH_WEBHOOK_RETRY_INTERVAL_SECONDS` | Integer wait after each poll, default 15 seconds. Values below 5 fail startup when enabled. |
 | `DRIFTWATCH_ALLOW_INSECURE_WEBHOOK` | Only set to `true` in isolated local tests. Permits HTTP and local addresses. |
 
 After commit, WARNING and CRITICAL decisions send a JSON POST with run ID,
@@ -188,9 +233,12 @@ worker allows at most 16 outstanding sends.
 
 Eligible deliveries enter the database in the alert transaction. The API
 tries an immediate send after commit. Inspect `GET /webhooks/deliveries?limit=50&offset=0`
-with an admin key. Trigger `POST /webhooks/retry` manually or from a trusted
-scheduler to process up to 16 due rows per call. There is no background
-scheduler. The response counts attempts, including failed sends.
+with an admin key. The optional worker and manual `POST /webhooks/retry`
+share the same atomic claim and process up to 16 due rows per pass.
+The worker polls immediately, then waits between passes. Shutdown wakes
+the poller and drains active sends. JSON summaries report `processed`,
+`delivered`, `pending` and `exhausted` for completed attempts in that batch.
+The manual response counts attempts, including failed sends.
 The first two failures become due after 30 and 60 seconds. A 2xx response
 marks the row DELIVERED. Three failed attempts mark it EXHAUSTED.
 A worker crash consumes the claimed attempt. After the 60-second lease,

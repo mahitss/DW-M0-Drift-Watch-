@@ -47,6 +47,7 @@ async def lifespan(app: FastAPI):
     app.state.digits = None
     app.state.benchmark_lock = Lock()
     try:
+        app.state.hooks.start()
         yield
     finally:
         await app.state.hooks.close()

@@ -175,3 +175,26 @@
   `187 passed, 1 warning in 263.39s (0:04:23)`. The existing Starlette
   TestClient HTTPX deprecation remains. Compose configuration validated.
 - No changes to ML code or frozen artifacts. Model B stays **EXPERIMENTAL**.
+
+## DW-M016 | Background retries, observability and audit
+
+- Started on `feat/dw-m016-worker-observability-audit` from clean `68aa0e2`.
+  The DW-M015 merge was present. No v1.5.0 tag existed. No release
+  metadata or frozen models changed.
+- Set `DRIFTWATCH_WEBHOOK_RETRY_WORKER=true` with a valid destination
+  to enable one lifespan task per API process. The default is off.
+  `DRIFTWATCH_WEBHOOK_RETRY_INTERVAL_SECONDS` defaults to 15, minimum 5.
+  The task shares the manual retry method and database lease. Poll errors
+  have fixed log codes. Shutdown wakes the task and awaits in-flight work.
+- Added the [observability quickstart](../README.md#optional-prometheus-and-grafana).
+  Compose config validation exited 0. Prometheus reported the authenticated
+  metrics target UP. The unauthenticated, ingest and read probes returned
+  401, 403 and 200 respectively.
+- Grafana returned five panels and five series via its datasource proxy
+  with an in-memory test database after disk-backed migration timed out.
+  Final `pytest -v` with PostgreSQL 16.16 enabled reported
+  `193 passed, 1 warning in 204.71s (0:03:24)`.
+- Updated the release lock from pytest 8.3.3 to 9.0.3 with Pygments.
+  Bandit found one medium B310 in the fixed UCI downloader and no high
+  issues. pip-audit retained CVE-2026-137940 in Pillow 13.0.0 without a
+  published fix. See the [audit details](RELEASE_REPORT.md#security-review).

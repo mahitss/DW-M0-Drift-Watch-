@@ -124,7 +124,7 @@ def claim(engine: Engine, key: int) -> tuple[Run, int] | None:
         return Run(id=key, **row.payload), row.attempts
 
 
-def finish(engine: Engine, key: int, attempt: int, code: int | None, error: str | None):
+def finish(engine: Engine, key: int, attempt: int, code: int | None, error: str | None) -> str | None:
     c = deliveries.c
     stamp = datetime.now(timezone.utc)
     with engine.begin() as conn:
@@ -134,10 +134,11 @@ def finish(engine: Engine, key: int, attempt: int, code: int | None, error: str 
         if status == "PENDING":
             retry = (stamp + timedelta(seconds=30 * 2 ** (attempt - 1))).isoformat()
         # A stale worker must never overwrite a later claim.
-        conn.execute(deliveries.update().where(
+        result = conn.execute(deliveries.update().where(
             c.run_id == key, c.attempts == attempt, c.status == "PENDING").values(
                 last_status_code=code, last_error=error, status=status,
                 next_retry_at=retry, updated_at=stamp.isoformat()))
+        return status if result.rowcount == 1 else None
 
 
 def metric_values(engine: Engine):

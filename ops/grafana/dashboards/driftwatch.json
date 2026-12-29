@@ -1,0 +1,39 @@
+{
+  "uid": "driftwatch",
+  "title": "DriftWatch | Monitoring and delivery",
+  "schemaVersion": 39,
+  "refresh": "15s",
+  "time": {"from": "now-1h", "to": "now"},
+  "panels": [
+    {
+      "id": 1, "title": "Requests per second", "type": "timeseries",
+      "gridPos": {"x": 0, "y": 0, "w": 24, "h": 10},
+      "datasource": {"type": "prometheus", "uid": "driftwatch-prom"},
+      "targets": [{"refId": "A", "expr": "rate(driftwatch_requests_total{job=\"driftwatch\"}[2m])", "instant": false, "range": true}]
+    },
+    {
+      "id": 2, "title": "Monitoring runs", "type": "stat",
+      "gridPos": {"x": 0, "y": 10, "w": 6, "h": 6},
+      "datasource": {"type": "prometheus", "uid": "driftwatch-prom"},
+      "targets": [{"refId": "A", "expr": "driftwatch_monitor_runs_total{job=\"driftwatch\"}", "instant": true, "range": false}]
+    },
+    {
+      "id": 3, "title": "Unresolved alerts", "type": "stat",
+      "gridPos": {"x": 6, "y": 10, "w": 6, "h": 6},
+      "datasource": {"type": "prometheus", "uid": "driftwatch-prom"},
+      "targets": [{"refId": "A", "expr": "driftwatch_active_alerts{job=\"driftwatch\"}", "instant": true, "range": false}]
+    },
+    {
+      "id": 4, "title": "Latest maximum PSI", "type": "stat",
+      "gridPos": {"x": 12, "y": 10, "w": 6, "h": 6},
+      "datasource": {"type": "prometheus", "uid": "driftwatch-prom"},
+      "targets": [{"refId": "A", "expr": "driftwatch_latest_max_psi{job=\"driftwatch\"}", "instant": true, "range": false}]
+    },
+    {
+      "id": 5, "title": "Webhook delivery attempts", "type": "stat",
+      "gridPos": {"x": 18, "y": 10, "w": 6, "h": 6},
+      "datasource": {"type": "prometheus", "uid": "driftwatch-prom"},
+      "targets": [{"refId": "A", "expr": "driftwatch_webhook_deliveries_total{job=\"driftwatch\"}", "instant": true, "range": false}]
+    }
+  ]
+}

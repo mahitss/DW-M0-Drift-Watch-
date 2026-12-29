@@ -14,6 +14,9 @@ from sqlalchemy.engine import Engine
 from . import db
 
 logger = logging.getLogger("driftwatch.webhooks")
+logger.setLevel(logging.INFO)
+if not logger.handlers:
+    logger.addHandler(logging.StreamHandler())
 TIMEOUT = 5.0
 
 
@@ -51,6 +54,8 @@ class Dispatcher:
     def __init__(self, engine: Engine | None = None):
         self.engine = engine
         self.pending = set()
+        self.worker = None
+        self.stop = asyncio.Event()
         self.local = os.getenv("DRIFTWATCH_ALLOW_INSECURE_WEBHOOK", "").lower() == "true"
         self.secret = os.getenv("DRIFTWATCH_WEBHOOK_SECRET", "").encode()
         self.url = None
@@ -73,6 +78,26 @@ class Dispatcher:
         except (ValueError, httpx.InvalidURL):
             failure(None, "invalid_destination")
 
+    def start(self):
+        if os.getenv("DRIFTWATCH_WEBHOOK_RETRY_WORKER", "false").lower() != "true":
+            return
+        interval = int(os.getenv("DRIFTWATCH_WEBHOOK_RETRY_INTERVAL_SECONDS", "15"))
+        if interval < 5:
+            raise ValueError("DRIFTWATCH_WEBHOOK_RETRY_INTERVAL_SECONDS must be at least 5")
+        if self.url is not None and self.worker is None:
+            self.worker = asyncio.create_task(self._poll(interval), name="webhook-retries")
+
+    async def _poll(self, interval: int):
+        while not self.stop.is_set():
+            try:
+                await self.retry()
+            except Exception:
+                failure(None, "retry_poll_failed")
+            try:
+                await asyncio.wait_for(self.stop.wait(), timeout=interval)
+            except asyncio.TimeoutError:
+                continue
+
     def notify(self, run):
         if self.url is not None and run.decision.level in {"WARNING", "CRITICAL"}:
             self._schedule(run.id)
@@ -90,17 +115,26 @@ class Dispatcher:
             return 0
         keys = await asyncio.to_thread(db.due, self.engine)
         tasks = [task for key in keys if (task := self._schedule(key))]
-        return sum(await asyncio.gather(*tasks))
+        results = await asyncio.gather(*tasks)
+        processed = sum(status is not None for status in results)
+        logger.info(json.dumps(dict(event="webhook_retry", processed=processed,
+                                    delivered=results.count("DELIVERED"),
+                                    pending=results.count("PENDING"),
+                                    exhausted=results.count("EXHAUSTED"))))
+        return processed
 
     async def close(self):
+        self.stop.set()
+        if self.worker is not None:
+            await self.worker
         if self.pending:
             await asyncio.gather(*self.pending, return_exceptions=True)
 
-    async def _deliver(self, key) -> bool:
+    async def _deliver(self, key) -> str | None:
         try:
             claimed = await asyncio.to_thread(db.claim, self.engine, key)
             if claimed is None:
-                return False
+                return None
             run, attempt = claimed
             code = error = None
             try:
@@ -113,12 +147,11 @@ class Dispatcher:
                 error = "delivery_failed"
             if error:
                 failure(key, error)
-            await asyncio.to_thread(db.finish, self.engine, key, attempt, code, error)
-            return True
+            return await asyncio.to_thread(db.finish, self.engine, key, attempt, code, error)
         except Exception:
             # Never expose SQL parameters, receiver details or transport exceptions.
             failure(key, "queue_error")
-            return False
+            return None
 
     async def _send(self, run):
         target = await destination(self.url, self.local)
