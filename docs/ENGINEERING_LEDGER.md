@@ -83,8 +83,18 @@
 
 ## DW-M008 | Replay, timelines and generalization dashboard
 
+**APPROVED** (`a844afb`, merged and tagged v1.1.0 at `e50d8d3`)
+
 - Started at main `7304971` on `feat/dw-m008-v1-1-polish`.
 - Added a labeled replay CLI, two paginated timelines and a sixth tab backed
   by a cached, read-only digits benchmark with the existing API key policy.
 - All 97 tests passed. Model B remains EXPERIMENTAL. See the
-  [v1.1.0 candidate report](RELEASE_REPORT.md) for verification scope.
+  [release report](RELEASE_REPORT.md) for verification scope.
+
+## DW-M009 | Custom CSV monitoring and incident reports
+
+- Started from v1.1.0 on `feat/dw-m009-upload-reports-e2e`.
+- Added bounded in-memory uploads, aggregate-only storage, Markdown and
+  JSON exports, dashboard controls and a Playwright smoke test. Custom
+  batches use UCI Train and bypass both frozen prediction models.
+- See the [v1.2.0 candidate report](RELEASE_REPORT.md) for test and stack evidence.

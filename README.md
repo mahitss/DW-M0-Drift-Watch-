@@ -7,7 +7,7 @@ Model A compares rolling hourly demand regressors. Run
 
 ## Local setup
 
-For the [v1.1.0 release candidate](docs/RELEASE_REPORT.md), use Python 3.12
+For the [v1.2.0 release candidate](docs/RELEASE_REPORT.md), use Python 3.12
 from the repository root. The lock covers core, dashboard, API and test packages.
 
 ```powershell
@@ -79,6 +79,25 @@ Refresh [the dashboard](http://127.0.0.1:8501) to see 12 new labeled runs
 in Overview and Alerts. Each request records one window from its own scenario.
 Use `--scenario gradual` for a single scenario across all windows. Generalization
 Benchmark compares the latest bike run with five handwritten digit controls.
+
+## Monitor a CSV and download an incident report
+
+With the UCI reference installed, open **Data Drift → Upload Custom CSV Batch**.
+Select a UTF-8 CSV up to 5 MiB and click **Monitor CSV**. Use any nonempty
+subset of `temp`, `atemp`, `hum`, `windspeed` in normalized UCI units.
+All other headers, including targets and identifiers, are rejected. Use blank
+cells for missing values. Drift tests need 200 observations per feature.
+Anomalies use complete rows and a training-only Isolation Forest fitted to
+the selected columns. Each upload is independent. Model B is unavailable.
+
+In **Overview** or **Alerts**, choose the run on the current page and click
+**Export Markdown** or **Export JSON**. The report includes the current
+resolution timestamp. Treat downloaded reports as sensitive.
+
+HTTP clients can send one multipart field named `file` with type `text/csv`
+to `POST /monitor/upload`, then fetch `GET /monitor/runs/{run_id}/report?format=md`
+or use `format=json`. Both routes honor the existing key setting. Uploads and
+replays share the same quota. The API retains aggregates only.
 
 ## Repository map
 

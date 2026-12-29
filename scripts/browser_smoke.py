@@ -1,0 +1,60 @@
+"""Optional Playwright smoke test. Run only against an isolated, empty Compose stack."""
+import json
+import os
+from urllib.request import Request, urlopen
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def main():
+    key = os.environ["DRIFTWATCH_API_KEY"]
+    api = "http://127.0.0.1:8000"
+    dashboard = "http://127.0.0.1:8501"
+    for url in [api + "/health", dashboard]:
+        with urlopen(url, timeout=30) as response:
+            print(url, response.status)
+            if url.endswith("/health"):
+                health = json.load(response)
+                assert health["auth_enabled"] and health["status"] == "ok", health
+    req = Request(api + "/monitor/runs", headers={"X-API-Key": key})
+    with urlopen(req, timeout=30) as response:
+        assert json.load(response)["total"] == 0, "Use an empty test database"
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True)
+        page = browser.new_page()
+        page.set_default_timeout(90000)
+        page.goto(dashboard)
+        password = page.get_by_label("API key", exact=True)
+        password.fill(key)
+        password.press("Enter")
+        expect(page.get_by_role("tab")).to_have_count(6, timeout=90000)
+        page.get_by_role("tab", name="Data Drift").click()
+        page.get_by_text("Upload Custom CSV Batch", exact=True).click()
+        page.locator('input[type="file"]').set_input_files({
+            "name": "weather.csv", "mimeType": "text/csv",
+            "buffer": b"temp,hum\n" + b"0.98,0.4\n" * 205,
+        })
+        page.get_by_role("button", name="Monitor CSV").click()
+        page.get_by_text("Recorded CSV run #1", exact=True).wait_for()
+        print("Authenticated Chromium / 6 tabs / CSV run #1")
+        for tab, label in [("Overview", "Markdown"), ("Alerts", "JSON")]:
+            page.get_by_role("tab", name=tab, exact=True).click()
+            panel = page.get_by_role("tabpanel").filter(visible=True)
+            with page.expect_download() as saved:
+                panel.get_by_role("button", name="Export " + label).click()
+            content = saved.value.path().read_text(encoding="utf-8")
+            if label == "Markdown":
+                assert "Run 1" in content and "EXPERIMENTAL" in content
+            else:
+                report = json.loads(content)
+                assert report["run"]["rows"] == 205 and len(report["features"]) == 2
+                assert report["run"]["model_b_status"] == "UNAVAILABLE_CUSTOM_BATCH"
+                print("Drift", report["run"]["status"], "Alert", report["alert"]["level"])
+            print(tab, saved.value.suggested_filename, "PASS")
+        assert page.locator('[data-testid="stException"]').count() == 0
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()
