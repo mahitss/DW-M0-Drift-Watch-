@@ -1,4 +1,98 @@
-# DriftWatch v1.4.0 candidate | EOS v1.0 Engineering Release Report
+# DriftWatch | EOS v1.0 Engineering Release Report
+
+## DW-M016 working tree evidence
+
+Base commit `68aa0e2f3e1c2967fad656a6c82c2a4ee2cf64e5` includes DW-M015.
+No v1.5.0 tag was present on main or origin. The latest local tag was
+v1.3.1. The historical release sections below retain their original scope.
+
+### Retry and observability checks
+
+The first suite run during Compose startup had one timeout at the local
+webhook receiver's three-second wait. The unchanged receiver test passed
+after teardown. The worker test also verified recovery on a second poll
+after a simulated database error. Final `pytest -v` with Python 3.12.13,
+pytest 9.0.3 and PostgreSQL 16.16 enabled produced the following summary.
+
+```text
+================= 193 passed, 1 warning in 204.71s (0:03:24) ==================
+```
+
+The warning is the existing Starlette TestClient HTTPX deprecation.
+
+With a valid destination, `DRIFTWATCH_WEBHOOK_RETRY_WORKER=true` starts
+one task per API process. The default is false. Set
+`DRIFTWATCH_WEBHOOK_RETRY_INTERVAL_SECONDS` to an integer of at least 5
+(default 15). Atomic claims limit concurrent sends. Consumers still need
+idempotency after interrupted delivery. See the [quickstart](../README.md#optional-prometheus-and-grafana)
+for the two runtime secrets and `--profile observability` commands.
+
+```text
+docker compose --profile observability config --quiet
+exit 0
+SUCCESS: /etc/prometheus/prometheus.yml is valid prometheus config file syntax
+metrics HTTP 401
+metrics HTTP 403
+metrics HTTP 200
+http://api:8000/metrics up
+```
+
+The HTTP probes used no key, the ingest key and the read key in order.
+The Compose check used a temporary SQLite database and a local verification
+image with the working backend mounted read-only. The image was built
+before the test dependency refresh. This was a functional check, not a
+certification of a final tagged image.
+
+Grafana's initial disk-backed database migration exceeded the probe
+window. A second isolated run used `GF_DATABASE_PATH=/dev/shm/dw16-grafana.db`
+with the same provisioned dashboard and datasource. Grafana's authenticated
+API returned the dashboard and its datasource proxy returned all five series.
+
+```text
+Grafana panels 5 ['driftwatch_active_alerts', 'driftwatch_latest_max_psi', 'driftwatch_monitor_runs_total', 'driftwatch_requests_total', 'driftwatch_webhook_deliveries_total']
+```
+
+The default disk-backed Grafana startup, visual browser rendering and
+durability across container removal remain unverified. Both isolated
+Compose projects were removed.
+
+### Security review
+
+`bandit -r backend dashboard src -ll -f txt` (Bandit 1.9.4) scanned
+2,696 lines with zero skipped files and no suppressions.
+
+```text
+Low: 0
+Medium: 1
+High: 0
+B310  src/data/ingest.py:34  urlopen(URL, timeout=30)
+```
+
+The ingestion CLI uses a fixed HTTPS URL at archive.ics.uci.edu, with no
+request parameter or configuration override. The new regression check pins
+that constant. It does not enforce redirect policy or authenticate archive
+content. Retain this finding for review before permitting configurable
+downloads. The frozen source was left intact.
+
+`pip-audit -r requirements.lock --no-deps --disable-pip --progress-spinner off`
+(2.10.1) initially reported three rows, including PYSEC-2026-1845 twice.
+Regenerating the hashed lock with pytest 9.0.3 and its Pygments dependency
+removed both pytest rows. The rescan exited nonzero.
+
+```text
+Found 1 known vulnerability in 1 package
+Name   Version ID              Fix Versions
+------ ------- --------------- ------------
+pillow 13.0.0  CVE-2026-137940
+```
+
+The [Pillow advisory](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)
+listed no patched release at review time. No direct ImageMath use appeared
+in the three application directories. This does not rule out transitive
+exposure. Keep untrusted images out of this pipeline, track a fixed release
+and repeat the audit before public deployment. The Python audit excludes
+container OS packages and Grafana plugins. `uv pip check` reported
+`All installed packages are compatible` for 63 packages.
 
 DW-M012 and DW-M013 are **APPROVED**. DW-M014 started from clean main
 `8749b41a693632acd4a7e12f1b1c1d039ab39460`. The [draft release](GITHUB_RELEASE_v1.4.0.md)
@@ -310,7 +404,7 @@ process-local quotas are insufficient for public multi-tenant deployment.
 ## 10. Final verdict
 
 **Level 3 — Local Research Complete.** Preserve the published tags. The
-v1.3.1 stack and Chromium results remain historical. Before tagging v1.4.0,
+v1.3.1 stack and Chromium results remain historical. Before the next release,
 align package, FastAPI, Compose, CI and version assertions, then verify
 the candidate image, browser workflow and hosted CI. Sustained load,
-RBAC and native TLS remain outside this certification.
+centralized role management and native TLS remain outside this certification.
