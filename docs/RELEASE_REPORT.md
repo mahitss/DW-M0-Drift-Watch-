@@ -1,11 +1,13 @@
-# DriftWatch v1.3.0 readiness | EOS v1.0 Engineering Release Report
+# DriftWatch v1.3.1 | EOS v1.0 Engineering Release Report
 
 ## 1. Repository integrity
 
 **VERIFIED locally.** [DriftWatch](https://github.com/mahitss/DW-M0-Drift-Watch-)
-branch `feat/dw-m010-pair-webhooks-concurrency` started from clean main
-`9ff2d51ce110a622d36446ba135b685e99ec5bbe` (v1.2.0). That merge passed
-hosted CI. This candidate is local and untagged.
+branch `feat/dw-m011-v1-3-0-release` started from clean main
+`b1ae6e0bdeffc1b0c17249ad8a6e713ca8c306d9`. The existing GitHub tag
+`v1.3.0` points to that DW-M010 merge. DW-M011 uses v1.3.1 for the
+aligned release. The local test evidence below was collected before the
+patch version bump, at `642abbe`.
 
 ## 2. Product completeness
 
@@ -84,6 +86,23 @@ can lose notifications. Enabled indicates configuration only.
 
 ## 5. Testing evidence
 
+**DW-M011 VERIFIED locally** on Python 3.12.13. The opt-in live test runs
+separately from the regression suite. Both commands returned exit code 0.
+
+```text
+pytest -v
+======================= 149 passed, 1 warning in 56.95s =======================
+
+pytest -v tests/postgres_check.py
+tests/postgres_check.py::test_postgres_restart PASSED                    [100%]
+================== 1 passed, 1 warning in 114.56s (0:01:54) ===================
+```
+
+Each invocation reported the same StarletteDeprecationWarning. Starlette
+1.11.2 deprecates the TestClient integration with HTTPX 0.28.1 in favor
+of httpx2. The warning remains visible. Migrating test clients needs
+separate compatibility testing. No dependency or lock changes were made.
+
 **DW-M010 VERIFIED locally.** All 116 previous cases and 33 new cases passed.
 
 ```text
@@ -150,12 +169,35 @@ SQLite remains the default. Runs and alerts use newest-first SQL pagination
 (default 50, maximum 200). **VERIFIED previously** during DW-M007.1, the
 separate live PostgreSQL 16 test recovered persisted monitoring results and
 alert resolution across restarts. See [hardening evidence](HARDENING_REPORT.md).
-The inherited package/API version is 1.2.0rc1 and Compose uses 1.2.0-rc.
-Align these and the CI version assertion before tagging. Docker execution,
-PostgreSQL and hosted Actions for DW-M010 are **UNVERIFIED**.
+DW-M011 aligns project metadata and FastAPI to `1.3.1`. Both services use
+`driftwatch:1.3.1`. CI checks all four values together. Version discovery
+uses the OpenAPI document. The existing health response is unchanged.
+See [DriftWatch CI](https://github.com/mahitss/DW-M0-Drift-Watch-/actions/workflows/ci.yml)
+for hosted results by commit.
+
+**DW-M011 Docker Compose and PostgreSQL 16 VERIFIED.** Docker Engine
+29.9.3 and Compose v5.7.0 passed `docker compose --profile postgres config --quiet`
+and `docker compose build api`. The opt-in test used an isolated project,
+temporary credentials and a fresh PostgreSQL volume. It checked the server
+major version via the SQLAlchemy connection, then verified a labeled concept
+replay, seven features, available risk and alert resolution across restarts.
+
+The containerized API saw the same stored run. The installed distribution
+and OpenAPI both returned 1.3.0. The dashboard returned HTTP 200. Missing
+credentials returned 401 on run history. Health indicated disabled webhooks
+on the host and enabled in the container without exposing the configured
+test destination. This verifies configuration only.
+
+The authenticated API compared two 205-row latency samples and returned
+DRIFT with UNAVAILABLE_CUSTOM_PAIR. With a limit of one, offsets 0, 1 and 2
+returned the pair, the replay and an empty page respectively, each with
+total 2. The same pages, complete comparison report and resolved alert
+survived PostgreSQL and API restarts. These were sequential checks. Concurrent
+PostgreSQL load and browser interaction were outside this run. Compose
+removed the test containers, network and volume.
 
 **Docker Compose VERIFIED in DW-M009.** Docker Engine 29.9.3 and Compose v5.7.0 built
-`driftwatch:1.2.0-rc`. The initial dashboard connection closed during startup.
+the earlier candidate image. The initial dashboard connection closed during startup.
 Adding a Streamlit healthcheck at `/_stcore/health` made Compose wait for
 both services. The clean rerun used `docker compose -p dw009 up -d --wait`,
 an ephemeral API key and container-local SQLite. Playwright repeated the
@@ -201,7 +243,7 @@ process-local quotas are insufficient for public multi-tenant deployment.
 
 ## 10. Final verdict
 
-**Level 3 — Release Candidate / Local Research Complete.** Review the upload
-contract and require green hosted CI on the merged SHA before tagging v1.3.0.
+**Level 3 — Release Candidate / Local Research Complete.** Require green
+hosted CI for the merged SHA before tagging v1.3.1. Preserve the v1.3.0 tag.
 Public deployment remains outside this certification. Load testing, browser
 coverage beyond a smoke test and operational access controls remain open.

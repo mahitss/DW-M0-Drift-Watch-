@@ -50,7 +50,7 @@ async def lifespan(app: FastAPI):
         app.state.db.dispose()
 
 
-app = FastAPI(title="DriftWatch", version="1.2.0rc1", lifespan=lifespan)
+app = FastAPI(title="DriftWatch", version="1.3.1", lifespan=lifespan)
 writer = Lock()
 
 

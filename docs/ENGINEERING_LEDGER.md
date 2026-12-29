@@ -103,6 +103,8 @@
 
 ## DW-M010 | Numeric CSV comparisons, webhooks and concurrency
 
+**APPROVED** (`ea48576`, merged and tagged v1.3.0 at `b1ae6e0`)
+
 - Started from main `9ff2d51` on `feat/dw-m010-pair-webhooks-concurrency`.
 - Added independent reference/current comparisons, optional post-commit
   notifications and dashboard controls. Model B remains EXPERIMENTAL and
@@ -110,3 +112,16 @@
 - All 149 tests passed, including concurrent run creation, snapshot pagination
   and rate enforcement against file-backed SQLite. Headless Chromium and a
   signed loopback POST passed. See [release evidence](RELEASE_REPORT.md).
+
+## DW-M011 | Release alignment and PostgreSQL certification
+
+- Started at main `b1ae6e0` on `feat/dw-m011-v1-3-0-release`. The published
+  v1.3.0 tag predates these changes and stays on the DW-M010 merge.
+- Aligned package, FastAPI, both Compose services and CI checks to 1.3.0.
+  Extended the opt-in live test to compare CSVs and verify paginated history
+  and report recovery against the containerized API and PostgreSQL 16.
+- All 149 regression tests and the separate PostgreSQL 16 test passed.
+  The TestClient deprecation remains documented in the
+  [release report](RELEASE_REPORT.md). No model or dependency changes.
+- After local verification at `642abbe`, advanced the package, API, Compose
+  images and version assertions to 1.3.1 for the patch release.

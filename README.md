@@ -1,4 +1,4 @@
-# DriftWatch
+# DriftWatch 1.3.1
 
 CPU-only research foundation for monitoring hourly bike demand predictions.
 The pipeline downloads UCI hourly data, validates it and splits rows chronologically.
@@ -7,7 +7,7 @@ Model A compares rolling hourly demand regressors. Run
 
 ## Local setup
 
-For [v1.3.0 readiness testing](docs/RELEASE_REPORT.md), use Python 3.12
+For [v1.3.1 release verification](docs/RELEASE_REPORT.md), use Python 3.12
 from the repository root. The lock covers core, dashboard, API and test packages.
 
 ```powershell
@@ -36,6 +36,13 @@ This writes the labeled risk model and metrics to ignored artifacts.
 Independent production failure logs are still needed.
 
 ## Docker Compose quickstart
+
+The API and dashboard share `driftwatch:1.3.1`. Check the API version at
+`/openapi.json` under `info.version`. The opt-in PostgreSQL 16 check uses
+the built image, local data and frozen models, and free loopback ports 8000
+and 8501. Run `docker compose --profile postgres config --quiet`, then
+`docker compose build api` and `pytest -v tests/postgres_check.py` in the
+activated environment. The check removes its isolated project and volume.
 
 Run from the repository root with Docker's Linux engine. Build the shared CPU
 image once. If the trusted CSV, models and metrics are already present, skip
