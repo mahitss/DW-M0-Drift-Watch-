@@ -125,3 +125,11 @@
   [release report](RELEASE_REPORT.md). No model or dependency changes.
 - After local verification at `642abbe`, advanced the package, API, Compose
   images and version assertions to 1.3.1 for the patch release.
+
+## DW-M012 | Published release verification
+
+- Verified the exact DW-M011 merge and v1.3.1 tag at `2d5de3b`. All 149
+  regression tests, the separate PostgreSQL restart test and PostgreSQL-backed
+  Playwright smoke passed. See [release evidence](RELEASE_REPORT.md).
+- Pinned both CI actions to Node 24 releases after the tagged run. Hosted
+  confirmation of the revised workflow is pending.

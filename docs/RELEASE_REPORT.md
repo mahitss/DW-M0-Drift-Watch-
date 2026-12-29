@@ -3,11 +3,10 @@
 ## 1. Repository integrity
 
 **VERIFIED locally.** [DriftWatch](https://github.com/mahitss/DW-M0-Drift-Watch-)
-branch `feat/dw-m011-v1-3-0-release` started from clean main
-`b1ae6e0bdeffc1b0c17249ad8a6e713ca8c306d9`. The existing GitHub tag
-`v1.3.0` points to that DW-M010 merge. DW-M011 uses v1.3.1 for the
-aligned release. The local test evidence below was collected before the
-patch version bump, at `642abbe`.
+DW-M012 verified the clean published tag [v1.3.1](https://github.com/mahitss/DW-M0-Drift-Watch-/tree/v1.3.1)
+at `2d5de3bc09bfdbddd28b2972f7dc1935bcd4d05f`, matching main and the
+remote tag target. The image and tests used that tree before the CI and
+documentation edits. DW-M011 evidence at `642abbe` is historical.
 
 ## 2. Product completeness
 
@@ -86,6 +85,23 @@ can lose notifications. Enabled indicates configuration only.
 
 ## 5. Testing evidence
 
+**DW-M012 · exact v1.3.1 VERIFIED** with Python 3.12.13. Both commands
+returned 0. The opt-in PostgreSQL test runs separately. Both warnings are
+the existing Starlette TestClient deprecation, unrelated to Node.js.
+
+```text
+pytest -v
+================== 149 passed, 1 warning in 83.38s (0:01:23) ==================
+pytest -v tests/postgres_check.py
+tests/postgres_check.py::test_postgres_restart PASSED                    [100%]
+================== 1 passed, 1 warning in 126.78s (0:02:06) ===================
+```
+
+The [release CI run](https://github.com/mahitss/DW-M0-Drift-Watch-/actions/runs/52475511670)
+passed with a Node 20 annotation. The follow-up workflow pins checkout
+v7.0.1 and setup-python v7.1.0 by commit. Both upstream action manifests
+declare node24. A hosted run of the changed workflow remains unverified.
+
 **DW-M011 VERIFIED locally** on Python 3.12.13. The opt-in live test runs
 separately from the regression suite. Both commands returned exit code 0.
 
@@ -143,6 +159,21 @@ cell nor filename. Exports included resolution and real labeled attributions.
 
 ## 6. UI/UX assessment
 
+**DW-M012 · Playwright 1.62.0, Chromium 151.0.7922.34 VERIFIED.** The tagged
+browser script ran against a separate empty PostgreSQL 16.16 Compose stack.
+Both loopback HTTP probes returned 200. The browser authenticated with an
+ephemeral key. A direct SQL query confirmed both persisted sources.
+
+```text
+Authenticated Chromium / 6 tabs / CSV run #1
+Overview driftwatch-1.md PASS
+Drift DRIFT Alert INFO
+Alerts driftwatch-1.json PASS
+CSV pair #2 / DRIFT / Wasserstein chart / anomaly summary PASS
+1|custom_csv
+2|custom_pair
+```
+
 **Previously verified with Streamlit AppTest in DW-M008.** All six tabs rendered without errors
 or exceptions. Overview and Alerts each showed runs 1–12 in order with max
 PSI, drift share, MAE, EXPERIMENTAL risk and INFO, WARNING and CRITICAL
@@ -164,6 +195,14 @@ selected Wasserstein and checked the chart, anomaly summary and unavailable
 Model B label. It used temporary SQLite and an ephemeral key.
 
 ## 7. Infrastructure and packaging
+
+**DW-M012 VERIFIED.** Docker 29.9.3 and Compose v5.7.0 validated the
+postgres profile and built `driftwatch:1.3.1` with local image ID
+`sha256:a0404db97c881645406dd14b566d5478c377f64d753d370f769e68cf15bf5027`.
+API, dashboard and database were healthy. Package and OpenAPI versions
+matched 1.3.1. The restart test verified the replay, webhook configuration,
+CSV comparison, pagination, resolution and JSON report after restarts.
+Both isolated projects were torn down with their volumes.
 
 SQLite remains the default. Runs and alerts use newest-first SQL pagination
 (default 50, maximum 200). **VERIFIED previously** during DW-M007.1, the
@@ -243,7 +282,7 @@ process-local quotas are insufficient for public multi-tenant deployment.
 
 ## 10. Final verdict
 
-**Level 3 — Release Candidate / Local Research Complete.** Require green
-hosted CI for the merged SHA before tagging v1.3.1. Preserve the v1.3.0 tag.
+**Level 3 — Local Research Complete.** The published v1.3.1 release passed
+the local stack and browser checks. Preserve both existing tags.
 Public deployment remains outside this certification. Load testing, browser
 coverage beyond a smoke test and operational access controls remain open.
