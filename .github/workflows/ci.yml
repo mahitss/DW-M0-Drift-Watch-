@@ -32,7 +32,11 @@ jobs:
           import pathlib, tomllib, yaml
           for path in ("configs/config.yaml", "docker-compose.yml", ".github/workflows/ci.yml"):
               assert isinstance(yaml.safe_load(pathlib.Path(path).read_bytes()), dict), path
-          assert tomllib.loads(pathlib.Path("pyproject.toml").read_text())["project"]["version"] == "1.2.0rc1"
+          from backend.app import app
+          version = tomllib.loads(pathlib.Path("pyproject.toml").read_text())["project"]["version"]
+          assert version == app.version == "1.3.0"
+          services = yaml.safe_load(pathlib.Path("docker-compose.yml").read_bytes())["services"]
+          assert all(services[name]["image"] == f"driftwatch:{version}" for name in ("api", "dashboard"))
           PY
           docker compose config --quiet
           python -m py_compile dashboard/app.py backend/app.py backend/db.py backend/schemas.py backend/service.py scripts/demo_replay.py
