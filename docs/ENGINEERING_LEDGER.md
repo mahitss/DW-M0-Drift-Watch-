@@ -123,3 +123,5 @@
 - All 149 regression tests and the separate PostgreSQL 16 test passed.
   The TestClient deprecation remains documented in the
   [release report](RELEASE_REPORT.md). No model or dependency changes.
+- After local verification at `642abbe`, advanced the package, API, Compose
+  images and version assertions to 1.3.1 for the patch release.

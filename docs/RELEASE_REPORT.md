@@ -1,13 +1,13 @@
-# DriftWatch v1.3.0 | EOS v1.0 Engineering Release Report
+# DriftWatch v1.3.1 | EOS v1.0 Engineering Release Report
 
 ## 1. Repository integrity
 
 **VERIFIED locally.** [DriftWatch](https://github.com/mahitss/DW-M0-Drift-Watch-)
 branch `feat/dw-m011-v1-3-0-release` started from clean main
 `b1ae6e0bdeffc1b0c17249ad8a6e713ca8c306d9`. The existing GitHub tag
-`v1.3.0` points to that DW-M010 merge. DW-M011 aligns the application
-metadata after tagging. The evidence below applies to this branch. Checking
-out the published tag alone will not reproduce these version changes.
+`v1.3.0` points to that DW-M010 merge. DW-M011 uses v1.3.1 for the
+aligned release. The local test evidence below was collected before the
+patch version bump, at `642abbe`.
 
 ## 2. Product completeness
 
@@ -169,10 +169,11 @@ SQLite remains the default. Runs and alerts use newest-first SQL pagination
 (default 50, maximum 200). **VERIFIED previously** during DW-M007.1, the
 separate live PostgreSQL 16 test recovered persisted monitoring results and
 alert resolution across restarts. See [hardening evidence](HARDENING_REPORT.md).
-DW-M011 aligns project metadata and FastAPI to `1.3.0`. Both services use
-`driftwatch:1.3.0`. CI checks all four values together. Version discovery
+DW-M011 aligns project metadata and FastAPI to `1.3.1`. Both services use
+`driftwatch:1.3.1`. CI checks all four values together. Version discovery
 uses the OpenAPI document. The existing health response is unchanged.
-Hosted CI for DW-M011 is **UNVERIFIED**.
+See [DriftWatch CI](https://github.com/mahitss/DW-M0-Drift-Watch-/actions/workflows/ci.yml)
+for hosted results by commit.
 
 **DW-M011 Docker Compose and PostgreSQL 16 VERIFIED.** Docker Engine
 29.9.3 and Compose v5.7.0 passed `docker compose --profile postgres config --quiet`
@@ -243,7 +244,6 @@ process-local quotas are insufficient for public multi-tenant deployment.
 ## 10. Final verdict
 
 **Level 3 — Release Candidate / Local Research Complete.** Require green
-hosted CI for the merged SHA. Preserve the existing v1.3.0 tag. A new
-patch release should carry its own aligned version and immutable tag.
+hosted CI for the merged SHA before tagging v1.3.1. Preserve the v1.3.0 tag.
 Public deployment remains outside this certification. Load testing, browser
 coverage beyond a smoke test and operational access controls remain open.
