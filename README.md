@@ -1,4 +1,20 @@
-# DriftWatch 1.3.1
+# DriftWatch | v1.4.0 release candidate
+
+DW-M012 and DW-M013 are **APPROVED**. DW-M014 packages the
+[Tesla T4 shadow results](docs/MODEL_A_GPU_SHADOW_REPORT.md) and
+[draft release notes](docs/GITHUB_RELEASE_v1.4.0.md). LightGBM reduced test
+MAE from 30.7463 to 30.5489 (−0.64%) and remains shadow-only. Frozen Model A
+continues serving. Model B remains **EXPERIMENTAL**.
+
+Local verification passed **174/174 standard tests** with one deprecation
+warning. The default run skipped the optional database test, which passed
+separately. The [release report](docs/RELEASE_REPORT.md) separates the v1.3.1 Docker
+Compose, PostgreSQL 16 and Chromium checks from the new Streamlit AppTest
+and two-worker PostgreSQL 16.16 smoke test. To repeat the latter, set
+`DRIFTWATCH_PG_TEST_URL` to a PostgreSQL 16 test database where the role
+can create schemas and run `pytest -v tests/test_pg_concurrency.py`.
+The test starts two local API processes and drops its random schema on exit.
+Without a reachable test database it skips.
 
 CPU-only research foundation for monitoring hourly bike demand predictions.
 The pipeline downloads UCI hourly data, validates it and splits rows chronologically.
@@ -7,7 +23,7 @@ Model A compares rolling hourly demand regressors. Run
 
 ## Local setup
 
-For [v1.3.1 release verification](docs/RELEASE_REPORT.md), use Python 3.12
+For [local verification](docs/RELEASE_REPORT.md), use Python 3.12
 from the repository root. The lock covers core, dashboard, API and test packages.
 
 ```powershell
