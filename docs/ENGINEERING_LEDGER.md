@@ -93,8 +93,20 @@
 
 ## DW-M009 | Custom CSV monitoring and incident reports
 
+**APPROVED** (`e9f3530`, merged and tagged v1.2.0 at `9ff2d51`)
+
 - Started from v1.1.0 on `feat/dw-m009-upload-reports-e2e`.
 - Added bounded in-memory uploads, aggregate-only storage, Markdown and
   JSON exports, dashboard controls and a Playwright smoke test. Custom
   batches use UCI Train and bypass both frozen prediction models.
 - See the [v1.2.0 candidate report](RELEASE_REPORT.md) for test and stack evidence.
+
+## DW-M010 | Numeric CSV comparisons, webhooks and concurrency
+
+- Started from main `9ff2d51` on `feat/dw-m010-pair-webhooks-concurrency`.
+- Added independent reference/current comparisons, optional post-commit
+  notifications and dashboard controls. Model B remains EXPERIMENTAL and
+  unavailable for custom pairs.
+- All 149 tests passed, including concurrent run creation, snapshot pagination
+  and rate enforcement against file-backed SQLite. Headless Chromium and a
+  signed loopback POST passed. See [release evidence](RELEASE_REPORT.md).

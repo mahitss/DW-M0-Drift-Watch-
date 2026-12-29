@@ -7,7 +7,7 @@ Model A compares rolling hourly demand regressors. Run
 
 ## Local setup
 
-For the [v1.2.0 release candidate](docs/RELEASE_REPORT.md), use Python 3.12
+For [v1.3.0 readiness testing](docs/RELEASE_REPORT.md), use Python 3.12
 from the repository root. The lock covers core, dashboard, API and test packages.
 
 ```powershell
@@ -97,7 +97,46 @@ resolution timestamp. Treat downloaded reports as sensitive.
 HTTP clients can send one multipart field named `file` with type `text/csv`
 to `POST /monitor/upload`, then fetch `GET /monitor/runs/{run_id}/report?format=md`
 or use `format=json`. Both routes honor the existing key setting. Uploads and
-replays share the same quota. The API retains aggregates only.
+replays share the same quota with pair comparisons. The API retains aggregates
+and feature names only.
+
+## Compare two datasets
+
+Open **Data Drift → Compare Custom Reference vs. Current CSV**. Select a
+baseline and a current sample, then click **Compare CSVs**. The equivalent
+API is `POST /monitor/compare` with multipart fields `reference_file` and
+`current_file`. Each file must be a UTF-8 CSV of at most 5 MiB with a
+`text/csv` or `application/csv` media type. No UCI files or models are needed.
+
+Use 1–512 distinct printable headers per file, each at most 128 characters.
+Header matching is case sensitive after trimming spaces. Keep secrets out of
+headers and omit identifiers. Numeric identifiers will be analyzed like
+other numbers. Both inputs reject cnt, casual, registered and instant in
+any case. Text and mixed-type columns are ignored. Leave missing cells
+blank. The API rejects comparisons without shared numeric observations.
+
+Drift needs 200 observed values per feature in each sample. Isolation Forest
+fits on complete reference rows and scores complete current rows. Missing
+scores are unavailable, never assumed to be zero. Model B is unavailable
+for pairs. Use the report controls to download aggregate evidence.
+
+## Optional alert webhook
+
+Configure the API environment before startup. Keep all values out of Git.
+
+| Variable | Behavior |
+| --- | --- |
+| `DRIFTWATCH_ALERT_WEBHOOK_URL` | Omit to disable. Use a trusted HTTPS receiver on a public address. |
+| `DRIFTWATCH_WEBHOOK_SECRET` | Optional shared signing secret. Set this for authenticated delivery. |
+| `DRIFTWATCH_ALLOW_INSECURE_WEBHOOK` | Only set to `true` in isolated local tests. Permits HTTP and local addresses. |
+
+After commit, WARNING and CRITICAL decisions send a JSON POST with run ID,
+timestamp, status, level and reason codes. When signing is enabled, verify
+`X-DriftWatch-Signature` using a constant-time comparison with the lowercase
+hex HMAC-SHA256 of the exact request bytes and the UTF-8 secret. Enforce
+freshness and deduplicate run IDs at the receiver. No redirects or retries.
+The dashboard indicates configuration only. Delivery is best effort, with
+a five-second deadline and at most 16 outstanding sends per process.
 
 ## Repository map
 

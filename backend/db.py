@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from sqlalchemy import (JSON, Column, ForeignKey, Integer, MetaData, String, Table,
-                        create_engine, func, select)
+                        create_engine, func, select, true)
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.pool import StaticPool
 
@@ -70,9 +70,15 @@ def insert_run(conn: Connection, payload: dict, state: dict, details: list[Featu
 
 def history(engine: Engine, limit: int, offset: int) -> Page[Run]:
     with engine.connect() as conn:
-        total = conn.scalar(select(func.count()).select_from(runs))
-        query = select(runs.c.id, runs.c.payload).order_by(runs.c.id.desc())
-        items = [Run(id=i, **p) for i, p in conn.execute(query.limit(limit).offset(offset))]
+        # Count and rows must observe the same snapshot, including an empty page.
+        count = select(func.count().label("total")).select_from(runs).subquery()
+        page = (select(runs.c.id, runs.c.payload).order_by(runs.c.id.desc())
+                .limit(limit).offset(offset).subquery())
+        query = (select(count.c.total, page.c.id, page.c.payload)
+                 .select_from(count.outerjoin(page, true())).order_by(page.c.id.desc()))
+        rows = conn.execute(query).all()
+        total = rows[0].total
+        items = [Run(id=r.id, **r.payload) for r in rows if r.id is not None]
         return Page[Run](items=items, total=total, limit=limit, offset=offset)
 
 

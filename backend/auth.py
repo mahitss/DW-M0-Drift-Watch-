@@ -57,5 +57,5 @@ class Access:
                 raise HTTPException(401, "API key required", headers={"WWW-Authenticate": "ApiKey"})
             if len(values) != 1 or not hmac.compare_digest(values[0].encode(), self._key):
                 raise HTTPException(403, "Invalid API key")
-        if request.method == "POST" and request.url.path in {"/monitor/run", "/monitor/upload"}:
+        if request.method == "POST" and request.url.path in {"/monitor/run", "/monitor/upload", "/monitor/compare"}:
             self.limiter.admit(request.client.host if request.client else "unknown")

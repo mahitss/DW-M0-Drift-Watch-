@@ -31,7 +31,8 @@ def main():
         expect(page.get_by_role("tab")).to_have_count(6, timeout=90000)
         page.get_by_role("tab", name="Data Drift").click()
         page.get_by_text("Upload Custom CSV Batch", exact=True).click()
-        page.locator('input[type="file"]').set_input_files({
+        files = page.locator('input[type="file"]')
+        files.first.set_input_files({
             "name": "weather.csv", "mimeType": "text/csv",
             "buffer": b"temp,hum\n" + b"0.98,0.4\n" * 205,
         })
@@ -52,6 +53,24 @@ def main():
                 assert report["run"]["model_b_status"] == "UNAVAILABLE_CUSTOM_BATCH"
                 print("Drift", report["run"]["status"], "Alert", report["alert"]["level"])
             print(tab, saved.value.suggested_filename, "PASS")
+        page.get_by_role("tab", name="Data Drift").click()
+        page.get_by_text("Compare Custom Reference vs. Current CSV", exact=True).click()
+        for i, offset in [(1, 0), (2, 500)]:
+            files.nth(i).set_input_files({
+                "name": f"sample-{i}.csv", "mimeType": "text/csv",
+                "buffer": ("latency\n" + "".join(f"{offset+j}\n" for j in range(205))).encode(),
+            })
+        page.get_by_role("button", name="Compare CSVs").click()
+        page.get_by_text("Recorded comparison #2", exact=True).wait_for()
+        page.get_by_text("Model B · UNAVAILABLE_CUSTOM_PAIR · Unlabeled comparison", exact=True).wait_for()
+        page.get_by_text("Wasserstein", exact=True).first.click()
+        panel = page.get_by_role("tabpanel").filter(visible=True)
+        panel.locator('[data-testid="stPlotlyChart"]').first.wait_for()
+        panel.get_by_text("Anomalies", exact=True).wait_for()
+        with urlopen(req, timeout=30) as response:
+            latest = json.load(response)["items"][0]
+        assert latest["source_type"] == "custom_pair" and latest["status"] == "DRIFT"
+        print("CSV pair #2 / DRIFT / Wasserstein chart / anomaly summary PASS")
         assert page.locator('[data-testid="stException"]').count() == 0
         browser.close()
 

@@ -64,6 +64,7 @@ class Health(Contract):
     model_b: bool
     dataset: bool
     auth_enabled: bool
+    webhook_enabled: bool = False
 
 
 class Readiness(Contract):
@@ -111,7 +112,7 @@ class Model(Contract):
 
 
 class Risk(Contract):
-    status: Literal["AVAILABLE", "UNLABELED", "UNAVAILABLE", "INSUFFICIENT_EVIDENCE", "UNAVAILABLE_CUSTOM_BATCH"]
+    status: Literal["AVAILABLE", "UNLABELED", "UNAVAILABLE", "INSUFFICIENT_EVIDENCE", "UNAVAILABLE_CUSTOM_BATCH", "UNAVAILABLE_CUSTOM_PAIR"]
     experimental: Literal[True] = True
     labeled_mode: bool
     probability: float | None = Field(default=None, ge=0, le=1)
@@ -131,7 +132,8 @@ class Decision(Contract):
 
 
 class Run(Contract):
-    model_b_status: Literal["UNAVAILABLE_CUSTOM_BATCH"] | None = None
+    source_type: Literal["custom_pair"] | None = None
+    model_b_status: Literal["UNAVAILABLE_CUSTOM_BATCH", "UNAVAILABLE_CUSTOM_PAIR"] | None = None
     id: int
     created_at: str
     source: str

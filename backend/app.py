@@ -19,7 +19,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from src.data import second_dataset
 
-from . import db, service, upload, reports
+from . import db, service, upload, reports, webhooks
 from .auth import Access
 from .schemas import (Alert, DigitsBenchmark, Feature, Health, Latest, Model, Page,
                       Readiness, Request, Run)
@@ -34,6 +34,7 @@ if not logger.handlers:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.access = Access()
+    app.state.hooks = webhooks.Dispatcher()
     if not app.state.access.enabled:
         logger.warning(json.dumps(dict(timestamp=db.now(), level="WARNING",
                                       message="API key authentication disabled. Local development only.")))
@@ -45,6 +46,7 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        await app.state.hooks.close()
         app.state.db.dispose()
 
 
@@ -86,7 +88,9 @@ async def invalid_request(request, exc):
 
 @app.get("/health")
 def health() -> Health:
-    return service.health(app.state.access.enabled)
+    result = service.health(app.state.access.enabled)
+    result.webhook_enabled = app.state.hooks.url is not None
+    return result
 
 
 @app.get("/ready")
@@ -121,16 +125,23 @@ def digits_benchmark() -> DigitsBenchmark:
 
 
 @app.post("/monitor/run")
-def monitor(req: Request) -> Run:
+async def monitor(req: Request) -> Run:
+    run = await run_in_threadpool(record_run, req)
+    app.state.hooks.notify(run)
+    return run
+
+
+def record_run(req: Request) -> Run:
     source = req.scenario or f"batch:{req.stream}"
     with writer, app.state.db.begin() as conn:
         state = {} if req.scenario else db.previous(conn, source)
         return db.insert_run(conn, *app.state.monitor.evaluate(req, source, state))
 
 
-def record_upload(raw: bytes) -> Run:
+def record_upload(files: tuple[bytes, ...]) -> Run:
     with writer:
-        result = upload.evaluate(raw, app.state.monitor)
+        evaluate = upload.compare if len(files) == 2 else upload.evaluate
+        result = evaluate(*files, app.state.monitor)
         with app.state.db.begin() as conn:
             return db.insert_run(conn, *result)
 
@@ -144,7 +155,28 @@ def record_upload(raw: bytes) -> Run:
 })
 async def upload_csv(request: HTTPRequest) -> Run:
     """Monitor an unlabeled UTF-8 weather CSV (5 MiB maximum) against UCI Train."""
-    return await run_in_threadpool(record_upload, await upload.receive(request))
+    return await process_csv(request, ("file",))
+
+
+PAIR = ("reference_file", "current_file")
+
+
+@app.post("/monitor/compare", openapi_extra={
+    "requestBody": {"required": True, "content": {"multipart/form-data": {
+        "schema": {"type": "object", "required": list(PAIR),
+                   "properties": {k: {"type": "string", "format": "binary"} for k in PAIR}},
+        "encoding": {k: {"contentType": "text/csv"} for k in PAIR},
+    }}}
+})
+async def compare_csv(request: HTTPRequest) -> Run:
+    """Compare shared numeric features in two independent CSVs (5 MiB each)."""
+    return await process_csv(request, PAIR)
+
+
+async def process_csv(request, fields):
+    run = await run_in_threadpool(record_upload, await upload.receive(request, fields))
+    app.state.hooks.notify(run)
+    return run
 
 
 @app.get("/monitor/runs/{run_id}/report")
