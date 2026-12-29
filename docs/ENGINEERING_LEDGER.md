@@ -60,7 +60,7 @@
   v1.0.0 candidate. Model B remains EXPERIMENTAL. Hosted CI, browser E2E,
   PostgreSQL and production readiness remain unverified. No tag or publication.
 
-## DW-M007.1 | Operational hardening
+## DW-M007.1 | APPROVED (7072615)
 
 - Began at main 5ad1352 (v1.0.0) on `feat/dw-m007-1-hardening`.
 - Added optional API keys, per-peer quotas, SQL pagination, structured request
@@ -68,3 +68,13 @@
 - All 87 suite cases and a separate live PostgreSQL restart test passed.
   Authenticated dashboard AppTest also passed. See the
   [hardening report](HARDENING_REPORT.md) for scope and remaining limits.
+
+## DW-M007.2 | Experimental operating points and detector generalization
+
+- Branch `feat/dw-m007-2-generalization` starts at main 18529b8.
+- Compared three classifiers on 231 held-out pairs after calibration-only
+  cutoff selection. No classifier improved held-out recall. Model B remains
+  EXPERIMENTAL and serving artifacts and policy remain unchanged.
+- Ran both unchanged detector modules on 1,797 real handwritten digits.
+  All 93 tests passed. See the [generalization report](GENERALIZATION_REPORT.md)
+  for exact outcomes, shared-calendar limitations and reproduction commands.
