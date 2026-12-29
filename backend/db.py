@@ -1,7 +1,7 @@
 """SQLAlchemy Core storage. One atomic transaction per monitoring decision."""
 
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from sqlalchemy import (JSON, Column, ForeignKey, Integer, MetaData, String, Table,
@@ -9,7 +9,7 @@ from sqlalchemy import (JSON, Column, ForeignKey, Integer, MetaData, String, Tab
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.pool import StaticPool
 
-from .schemas import Alert, Feature, Model, Page, Run
+from .schemas import Alert, Delivery, Feature, Model, Page, Run
 
 schema = MetaData()
 runs = Table("monitoring_runs", schema,
@@ -23,6 +23,17 @@ alerts = Table("alerts", schema, Column("id", Integer, primary_key=True),
                Column("payload", JSON, nullable=False), Column("resolved_at", String))
 registry = Table("model_registry", schema, Column("name", String, primary_key=True),
                  Column("payload", JSON, nullable=False))
+deliveries = Table(
+    "webhook_deliveries", schema,
+    Column("run_id", ForeignKey(runs.c.id), primary_key=True),
+    Column("alert_state", String, nullable=False),
+    Column("status", String, nullable=False),
+    Column("attempts", Integer, nullable=False, default=0),
+    Column("max_attempts", Integer, nullable=False, default=3),
+    Column("last_status_code", Integer),
+    Column("last_error", String(48)),
+    Column("next_retry_at", String, index=True),
+    Column("updated_at", String, nullable=False))
 
 
 def now() -> str:
@@ -53,7 +64,8 @@ def previous(conn: Connection, source: str) -> dict:
                        .order_by(runs.c.id.desc()).limit(1)) or {}
 
 
-def insert_run(conn: Connection, payload: dict, state: dict, details: list[Feature]) -> Run:
+def insert_run(conn: Connection, payload: dict, state: dict, details: list[Feature],
+               *, enqueue: bool = False) -> Run:
     source = payload["source"]
     created = now()
     payload["created_at"] = created
@@ -65,7 +77,79 @@ def insert_run(conn: Connection, payload: dict, state: dict, details: list[Featu
             dict(run_id=key, name=f.name, payload=f.model_dump()) for f in details])
     decision = dict(source=source, created_at=created, **run.decision.model_dump())
     conn.execute(alerts.insert().values(run_id=key, payload=decision))
+    if enqueue and run.decision.level in {"WARNING", "CRITICAL"}:
+        conn.execute(deliveries.insert().values(
+            run_id=key, alert_state=run.decision.level, status="PENDING",
+            next_retry_at=created, updated_at=created))
     return run
+
+
+def delivery_history(engine: Engine, limit: int, offset: int) -> Page[Delivery]:
+    with engine.connect() as conn:
+        count = select(func.count().label("total")).select_from(deliveries).subquery()
+        page = select(deliveries).order_by(deliveries.c.run_id.desc()).limit(limit).offset(offset).subquery()
+        rows = conn.execute(select(count.c.total, page).select_from(count.outerjoin(page, true()))
+                            .order_by(page.c.run_id.desc())).mappings().all()
+        items = [Delivery(**{k: row[k] for k in page.c.keys()}) for row in rows if row.run_id is not None]
+        return Page[Delivery](items=items, total=rows[0].total, limit=limit, offset=offset)
+
+
+def due(engine: Engine) -> list[int]:
+    c = deliveries.c
+    stamp = now()
+    eligible = (c.status == "PENDING", c.next_retry_at <= stamp)
+    with engine.begin() as conn:
+        # A process may have stopped after claiming its final attempt.
+        conn.execute(deliveries.update().where(*eligible, c.attempts >= c.max_attempts)
+                     .values(status="EXHAUSTED", last_error="lease_expired",
+                             next_retry_at=None, updated_at=stamp))
+        return list(conn.scalars(select(c.run_id).where(*eligible)
+                                 .order_by(c.next_retry_at, c.run_id).limit(16)))
+
+
+def claim(engine: Engine, key: int) -> tuple[Run, int] | None:
+    """Reserve one attempt across workers without holding a transaction over HTTP."""
+    c = deliveries.c
+    stamp = datetime.now(timezone.utc)
+    with engine.begin() as conn:
+        result = conn.execute(deliveries.update().where(
+            c.run_id == key, c.status == "PENDING", c.next_retry_at <= stamp.isoformat(),
+            c.attempts < c.max_attempts).values(
+                attempts=c.attempts + 1, updated_at=stamp.isoformat(),
+                next_retry_at=(stamp + timedelta(seconds=60)).isoformat()))
+        if result.rowcount != 1:
+            return None
+        row = conn.execute(select(runs.c.payload, c.attempts).select_from(
+            deliveries.join(runs)).where(c.run_id == key)).one()
+        return Run(id=key, **row.payload), row.attempts
+
+
+def finish(engine: Engine, key: int, attempt: int, code: int | None, error: str | None):
+    c = deliveries.c
+    stamp = datetime.now(timezone.utc)
+    with engine.begin() as conn:
+        maximum = conn.scalar(select(c.max_attempts).where(c.run_id == key))
+        status = "DELIVERED" if error is None else "EXHAUSTED" if attempt >= maximum else "PENDING"
+        retry = None
+        if status == "PENDING":
+            retry = (stamp + timedelta(seconds=30 * 2 ** (attempt - 1))).isoformat()
+        # A stale worker must never overwrite a later claim.
+        conn.execute(deliveries.update().where(
+            c.run_id == key, c.attempts == attempt, c.status == "PENDING").values(
+                last_status_code=code, last_error=error, status=status,
+                next_retry_at=retry, updated_at=stamp.isoformat()))
+
+
+def metric_values(engine: Engine):
+    latest = select(runs.c.payload).order_by(runs.c.id.desc()).limit(1)
+    with engine.connect() as conn:
+        return conn.execute(select(
+            select(func.count()).select_from(runs).scalar_subquery().label("runs"),
+            select(func.count()).select_from(alerts).where(
+                alerts.c.resolved_at.is_(None)).scalar_subquery().label("active"),
+            latest.scalar_subquery().label("latest"),
+            select(func.coalesce(func.sum(deliveries.c.attempts), 0)).scalar_subquery()
+            .label("attempts"))).one()
 
 
 def history(engine: Engine, limit: int, offset: int) -> Page[Run]:

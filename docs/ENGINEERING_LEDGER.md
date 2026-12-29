@@ -153,3 +153,25 @@
   alerts. See [test evidence](RELEASE_REPORT.md#5-testing-evidence).
 - Prepared [release notes](GITHUB_RELEASE_v1.4.0.md). Model B remains
   **EXPERIMENTAL**. Version alignment and release approval remain open.
+
+## DW-M015 | Metrics, durable webhook retries and scoped keys
+
+- Started from clean main `d328a6d` after the DW-M014 merge. No v1.4.0 tag
+  was present locally or on origin. Runtime versions and tags are unchanged.
+- Added read/admin Prometheus text metrics, optional read and ingest keys,
+  and admin-only delivery history and retry when authentication is enabled.
+  See the [operator guide](../README.md#prometheus-scrape) for counter scope.
+- Queue inserts share the run and alert transaction. A conditional database
+  update reserves a send for 60 seconds. An operator or external scheduler
+  must trigger retries. Delivery can repeat after a crash, so receivers must
+  deduplicate run IDs. The original DNS checks, address pinning and HMAC
+  transport apply to every attempt.
+- With Docker PostgreSQL 16.16 and a simulated 503 then 200 receiver,
+  a pending delivery survived application restart. Four concurrent admin
+  retry calls claimed exactly one retry. The final state was DELIVERED and
+  the attempt counter was two. This check used a local unauthenticated
+  TestClient and did not send traffic to an external receiver.
+- Full `pytest -v` with the PostgreSQL concurrency test enabled reported
+  `187 passed, 1 warning in 263.39s (0:04:23)`. The existing Starlette
+  TestClient HTTPX deprecation remains. Compose configuration validated.
+- No changes to ML code or frozen artifacts. Model B stays **EXPERIMENTAL**.

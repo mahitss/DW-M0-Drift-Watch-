@@ -1,4 +1,4 @@
-"""Best-effort, post-commit alert delivery. Never log the destination or body."""
+"""Durable post-commit delivery. Never log the destination or body."""
 import asyncio
 import hashlib
 import hmac
@@ -9,6 +9,9 @@ import os
 import socket
 
 import httpx
+from sqlalchemy.engine import Engine
+
+from . import db
 
 logger = logging.getLogger("driftwatch.webhooks")
 TIMEOUT = 5.0
@@ -45,7 +48,8 @@ def failure(run_id, reason):
 
 
 class Dispatcher:
-    def __init__(self):
+    def __init__(self, engine: Engine | None = None):
+        self.engine = engine
         self.pending = set()
         self.local = os.getenv("DRIFTWATCH_ALLOW_INSECURE_WEBHOOK", "").lower() == "true"
         self.secret = os.getenv("DRIFTWATCH_WEBHOOK_SECRET", "").encode()
@@ -70,26 +74,51 @@ class Dispatcher:
             failure(None, "invalid_destination")
 
     def notify(self, run):
-        if self.url is None or run.decision.level not in {"WARNING", "CRITICAL"}:
-            return
+        if self.url is not None and run.decision.level in {"WARNING", "CRITICAL"}:
+            self._schedule(run.id)
+
+    def _schedule(self, key):
         if len(self.pending) >= 16:
-            failure(run.id, "capacity")
-            return
-        task = asyncio.create_task(self._deliver(run))
+            return None  # Unclaimed work stays due.
+        task = asyncio.create_task(self._deliver(key))
         self.pending.add(task)
         task.add_done_callback(self.pending.discard)
+        return task
+
+    async def retry(self) -> int:
+        if self.url is None:
+            return 0
+        keys = await asyncio.to_thread(db.due, self.engine)
+        tasks = [task for key in keys if (task := self._schedule(key))]
+        return sum(await asyncio.gather(*tasks))
 
     async def close(self):
         if self.pending:
             await asyncio.gather(*self.pending, return_exceptions=True)
 
-    async def _deliver(self, run):
+    async def _deliver(self, key) -> bool:
         try:
-            status = await asyncio.wait_for(self._send(run), timeout=TIMEOUT)
-            if not 200 <= status < 300:
-                failure(run.id, f"http_{status}")
-        except Exception as exc:
-            failure(run.id, type(exc).__name__)
+            claimed = await asyncio.to_thread(db.claim, self.engine, key)
+            if claimed is None:
+                return False
+            run, attempt = claimed
+            code = error = None
+            try:
+                code = await asyncio.wait_for(self._send(run), timeout=TIMEOUT)
+                if not 200 <= code < 300:
+                    error = f"http_{code}"
+            except (TimeoutError, httpx.TimeoutException):
+                error = "timeout"
+            except Exception:
+                error = "delivery_failed"
+            if error:
+                failure(key, error)
+            await asyncio.to_thread(db.finish, self.engine, key, attempt, code, error)
+            return True
+        except Exception:
+            # Never expose SQL parameters, receiver details or transport exceptions.
+            failure(key, "queue_error")
+            return False
 
     async def _send(self, run):
         target = await destination(self.url, self.local)

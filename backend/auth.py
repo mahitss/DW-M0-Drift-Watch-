@@ -8,6 +8,7 @@ from threading import Lock
 from time import monotonic
 
 from fastapi import HTTPException, Request
+from starlette.routing import get_route_path
 
 
 class SlidingWindow:
@@ -36,26 +37,45 @@ class SlidingWindow:
             hits.append(now)
 
 
+INGEST = {"/monitor/run", "/monitor/upload", "/monitor/compare"}
+
+
 class Access:
-    """Read the shared secret once. An explicitly blank key is invalid."""
+    """Any configured credential enables authentication for protected routes."""
 
     def __init__(self):
-        key = os.getenv("DRIFTWATCH_API_KEY")
-        if key is not None and (not key or not key.isascii() or not key.isprintable() or key.strip() != key):
-            raise ValueError("DRIFTWATCH_API_KEY must contain printable ASCII without outer spaces")
-        self._key = key.encode() if key else None
+        self._keys = {}
+        for scope, name in (("admin", "DRIFTWATCH_API_KEY"), ("read", "DRIFTWATCH_READ_API_KEY"),
+                            ("ingest", "DRIFTWATCH_INGEST_API_KEY")):
+            key = os.getenv(name)
+            if key is None:
+                continue
+            if not key or not key.isascii() or not key.isprintable() or key.strip() != key:
+                raise ValueError(f"{name} must contain printable ASCII without outer spaces")
+            if key.encode() in self._keys.values():
+                raise ValueError("API keys must be distinct across scopes")
+            self._keys[scope] = key.encode()
         self.limiter = SlidingWindow(int(os.getenv("DRIFTWATCH_RATE_LIMIT_PER_MIN", "30")))
 
     @property
     def enabled(self) -> bool:
-        return self._key is not None
+        return bool(self._keys)
 
     def check(self, request: Request) -> None:
-        if self._key is not None:
+        path = get_route_path(request.scope)
+        ingest = request.method == "POST" and path in INGEST
+        if self.enabled:
             values = request.headers.getlist("x-api-key")
             if not values:
                 raise HTTPException(401, "API key required", headers={"WWW-Authenticate": "ApiKey"})
-            if len(values) != 1 or not hmac.compare_digest(values[0].encode(), self._key):
+            supplied = values[0].encode()
+            matches = [scope for scope, key in self._keys.items()
+                       if hmac.compare_digest(supplied, key)]
+            if len(values) != 1 or not matches:
                 raise HTTPException(403, "Invalid API key")
-        if request.method == "POST" and request.url.path in {"/monitor/run", "/monitor/upload", "/monitor/compare"}:
+            scope = matches[0]
+            readable = request.method == "GET" and not path.startswith("/webhooks/")
+            if (scope == "read" and not readable) or (scope == "ingest" and not ingest):
+                raise HTTPException(403, "Insufficient scope")
+        if ingest:
             self.limiter.admit(request.client.host if request.client else "unknown")
