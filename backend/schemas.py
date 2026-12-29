@@ -111,7 +111,7 @@ class Model(Contract):
 
 
 class Risk(Contract):
-    status: Literal["AVAILABLE", "UNLABELED", "UNAVAILABLE", "INSUFFICIENT_EVIDENCE"]
+    status: Literal["AVAILABLE", "UNLABELED", "UNAVAILABLE", "INSUFFICIENT_EVIDENCE", "UNAVAILABLE_CUSTOM_BATCH"]
     experimental: Literal[True] = True
     labeled_mode: bool
     probability: float | None = Field(default=None, ge=0, le=1)
@@ -131,6 +131,7 @@ class Decision(Contract):
 
 
 class Run(Contract):
+    model_b_status: Literal["UNAVAILABLE_CUSTOM_BATCH"] | None = None
     id: int
     created_at: str
     source: str

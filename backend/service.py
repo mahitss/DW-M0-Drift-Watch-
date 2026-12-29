@@ -54,11 +54,21 @@ class Monitor:
         self.baseline = registry[1].metadata.get("baseline")
 
     @cached_property
+    def partitions(self):
+        if not CSV.is_file():
+            raise HTTPException(503, "Local UCI data is required")
+        s = self.cfg["split"]
+        return chronological_split(pd.read_csv(CSV), s["train"], s["val"], s["test"])
+
+    @property
+    def training(self):
+        return self.partitions[0].frame
+
+    @cached_property
     def reference(self):
         if not CSV.is_file() or not (ART / "model_a.joblib").is_file():
             raise HTTPException(503, "Local UCI data and Model A are required")
-        s = self.cfg["split"]
-        train, _, test = chronological_split(pd.read_csv(CSV), s["train"], s["val"], s["test"])
+        train, _, test = self.partitions
         a = joblib.load(ART / "model_a.joblib")
         ref = train.frame
         predictions = pd.Series(a.predict(build_features(ref)), index=ref.index)
@@ -129,6 +139,12 @@ class Monitor:
                                          anomaly_rate=row.anomaly_rate, missing_rate=row.missing_rate,
                                          range_error_count=row.range_error_count)
         details = [Feature(name=k, **v) for k, v in reports[-1]["features"].items()] if reports else []
+        if len(block):
+            observed = block.iloc[-size:][WEATHER + CATEGORIES + ["hr"]]
+            scored = len(observed[WEATHER].dropna()) if metrics.get("anomaly_rate") is not None else 0
+            metrics.update(missing_count=int(observed.isna().sum().sum()),
+                           duplicates=int(observed.duplicated().sum()), scored_count=scored,
+                           anomaly_count=round(metrics["anomaly_rate"] * scored) if scored else None)
         payload = dict(source=source, window=req.window, end=end, rows=min(size, len(block)),
                        labeled_mode=labeled, status=status, risk=risk.model_dump(),
                        decision=decision, metrics=metrics)

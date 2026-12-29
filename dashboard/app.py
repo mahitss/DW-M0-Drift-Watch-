@@ -26,24 +26,41 @@ def connection(url):
     return httpx.Client(base_url=url, timeout=90)
 
 
-def api(path, body=None):
+def api(path, body=None, *, files=None, download=False):
     try:
         client = connection(API)
         headers = {"X-API-Key": api_key} if api_key and path != "/health" else {}
-        r = (client.get(path, headers=headers) if body is None
-             else client.post(path, json=body, headers=headers))
+        if files:
+            r = client.post(path, files=files, headers=headers)
+        elif body is None:
+            r = client.get(path, headers=headers)
+        else:
+            r = client.post(path, json=body, headers=headers)
         r.raise_for_status()
-        return r.json()
+        return r.content if download else r.json()
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code in (401, 403):
             st.error("API key missing or rejected. Check your key.")
         elif exc.response.status_code == 429:
             st.warning(f"Monitoring limit reached. Retry in {exc.response.headers['Retry-After']} seconds.")
+        elif files and exc.response.status_code in (413, 422):
+            st.error(exc.response.json()["detail"])
         else:
             st.error(f"API returned {exc.response.status_code} for {path}. Check local artifacts and input.")
     except httpx.HTTPError:
         st.error("Cannot reach DriftWatch. Start the FastAPI service and check DRIFTWATCH_API_URL.")
     st.stop()
+
+
+def exports(ids, location):
+    left, md, js = st.columns([2, 1, 1], vertical_alignment="bottom")
+    selected = left.selectbox("Report for run", ids, key=f"{location}_run",
+                              format_func=lambda i: f"Run #{i}")
+    for col, fmt, label, mime in [(md, "md", "Markdown", "text/markdown"),
+                                  (js, "json", "JSON", "application/json")]:
+        content = api(f"/monitor/runs/{selected}/report?format={fmt}", download=True)
+        col.download_button(f"Export {label}", content, f"driftwatch-{selected}.{fmt}",
+                            mime=mime, key=f"{location}-{fmt}", on_click="ignore", width="stretch")
 
 
 def history(path, label):
@@ -114,7 +131,7 @@ def benchmark(latest):
     result = api("/benchmarks/second-dataset")
     bike, digits = st.columns(2)
     with bike:
-        st.markdown("#### UCI Bike Sharing")
+        st.markdown("#### UCI Bike Sharing · reference")
         if latest:
             badge(latest["status"])
             st.write(f"Run #{latest['id']} · {latest['source']} · {latest['rows']} observations")
@@ -203,6 +220,10 @@ with st.sidebar:
     if not health["dataset"] or not health["model_a"]:
         st.warning("Replay requires hour.csv and Model A.")
 
+uploaded = st.session_state.pop("uploaded_run", None)
+if uploaded:
+    st.session_state.update(drift_run=uploaded, Runs=1, Alerts=1,
+                            overview_run=uploaded, alerts_run=uploaded)
 with st.sidebar:
     first, run_page = history("/monitor/runs", "Runs")
 runs = run_page["items"]
@@ -224,6 +245,7 @@ with overview:
             st.caption(m["status"].upper() + (" · EXPERIMENTAL" if m["experimental"] else ""))
     if runs:
         timeline(run_page, "overview-history")
+        exports([r["id"] for r in runs], "overview")
         st.subheader("Run history")
         st.dataframe([dict(run=r["id"], source=r["source"], window=r["window"], end=r["end"],
                            labeled=r["labeled_mode"], drift=r["status"], alert=r["decision"]["level"],
@@ -234,6 +256,17 @@ with overview:
                 "against this API, then refresh history.")
 
 with drift:
+    with st.expander("Upload Custom CSV Batch", expanded=bool(uploaded)):
+        st.caption("UTF-8 CSV · 5 MiB maximum · Use any subset of temp, atemp, hum, windspeed "
+                   "on the UCI 0–1 scale. Leave missing cells blank. Each test needs 200 values. "
+                   "Only aggregates are saved. Model B is unavailable for custom batches.")
+        file = st.file_uploader("Weather observations", type=["csv"], max_upload_size=5)
+        if st.button("Monitor CSV", disabled=file is None, type="primary"):
+            result = api("/monitor/upload", files={"file": (file.name, file.getvalue(), "text/csv")})
+            st.session_state["uploaded_run"] = result["id"]
+            st.rerun()
+        if uploaded:
+            st.success(f"Recorded CSV run #{uploaded}")
     st.subheader("Feature distributions")
     if runs:
         by_id = {r["id"]: r for r in runs}
@@ -243,6 +276,11 @@ with drift:
                            format_func=lambda i: f"#{i} · {by_id[i]['source']} · window {by_id[i]['window']}")
         current = by_id[key]
         badge(current["status"])
+        if current["source"] == "custom_csv":
+            metrics = current["metrics"]
+            rate = metrics.get("anomaly_rate")
+            st.write(f"{current['rows']} rows · {int(metrics['scored_count'])} scored · "
+                     + ("Anomaly rate unavailable" if rate is None else f"Anomaly rate {rate:.2%}"))
         data = pd.DataFrame(api(f"/drift/features/{key}"))
         if current["status"] == "INSUFFICIENT_EVIDENCE":
             st.warning("Insufficient evidence. Each test needs 200 observed values in both samples.")
@@ -301,6 +339,7 @@ with alerts:
         offset = alert_page["offset"]
         selected = run_page if offset == run_page["offset"] else api(f"/monitor/runs?offset={offset}")
         timeline(selected, "alert-history")
+        exports([event["run_id"] for event in events], "alerts")
     if not events:
         st.info("No decisions recorded.")
     for event in events:

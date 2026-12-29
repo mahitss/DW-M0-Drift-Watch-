@@ -2,7 +2,7 @@ name: driftwatch
 services:
   api:
     build: .
-    image: driftwatch:1.1.0
+    image: driftwatch:1.2.0-rc
     command: ["uvicorn", "backend.app:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--no-proxy-headers"]
     ports:
       - "127.0.0.1:8000:8000"
@@ -21,13 +21,19 @@ services:
       retries: 5
       start_period: 30s
   dashboard:
-    image: driftwatch:1.1.0
+    image: driftwatch:1.2.0-rc
     pull_policy: never
     command: ["streamlit", "run", "dashboard/app.py", "--server.address", "0.0.0.0", "--server.port", "8501"]
     ports:
       - "127.0.0.1:8501:8501"
     environment:
       DRIFTWATCH_API_URL: http://api:8000
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=4).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     depends_on:
       api:
         condition: service_healthy

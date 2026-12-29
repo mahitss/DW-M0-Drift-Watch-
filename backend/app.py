@@ -2,6 +2,10 @@
 
 import json
 import logging
+from typing import Literal
+
+from starlette.concurrency import run_in_threadpool
+from starlette.requests import Request as HTTPRequest
 from contextlib import asynccontextmanager
 from threading import Lock
 from time import perf_counter
@@ -15,7 +19,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from src.data import second_dataset
 
-from . import db, service
+from . import db, service, upload, reports
 from .auth import Access
 from .schemas import (Alert, DigitsBenchmark, Feature, Health, Latest, Model, Page,
                       Readiness, Request, Run)
@@ -44,7 +48,7 @@ async def lifespan(app: FastAPI):
         app.state.db.dispose()
 
 
-app = FastAPI(title="DriftWatch", version="1.1.0", lifespan=lifespan)
+app = FastAPI(title="DriftWatch", version="1.2.0rc1", lifespan=lifespan)
 writer = Lock()
 
 
@@ -122,6 +126,30 @@ def monitor(req: Request) -> Run:
     with writer, app.state.db.begin() as conn:
         state = {} if req.scenario else db.previous(conn, source)
         return db.insert_run(conn, *app.state.monitor.evaluate(req, source, state))
+
+
+def record_upload(raw: bytes) -> Run:
+    with writer:
+        result = upload.evaluate(raw, app.state.monitor)
+        with app.state.db.begin() as conn:
+            return db.insert_run(conn, *result)
+
+
+@app.post("/monitor/upload", openapi_extra={
+    "requestBody": {"required": True, "content": {"multipart/form-data": {
+        "schema": {"type": "object", "required": ["file"],
+                   "properties": {"file": {"type": "string", "format": "binary"}}},
+        "encoding": {"file": {"contentType": "text/csv"}},
+    }}}
+})
+async def upload_csv(request: HTTPRequest) -> Run:
+    """Monitor an unlabeled UTF-8 weather CSV (5 MiB maximum) against UCI Train."""
+    return await run_in_threadpool(record_upload, await upload.receive(request))
+
+
+@app.get("/monitor/runs/{run_id}/report")
+def report(run_id: int, format: Literal["md", "json"] = "md") -> Response:
+    return reports.export(app.state.db, run_id, format)
 
 
 @app.get("/monitor/runs")
