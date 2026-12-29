@@ -72,6 +72,27 @@ class Readiness(Contract):
     artifacts: bool
 
 
+class BenchmarkResult(Contract):
+    reference: int = Field(gt=0)
+    rows: int = Field(gt=0)
+    status: Status
+    tested: int = Field(ge=0)
+    flags: list[str]
+    missing_upper_left: float = Field(ge=0, le=1)
+    duplicates: int = Field(ge=0)
+    scored: int = Field(ge=0)
+    anomalies: int = Field(ge=0)
+    anomaly_rate: float = Field(ge=0, le=1)
+
+
+class DigitsBenchmark(Contract):
+    random_half: BenchmarkResult
+    single: BenchmarkResult
+    multi: BenchmarkResult
+    missing: BenchmarkResult
+    small: BenchmarkResult
+
+
 T = TypeVar("T")
 
 

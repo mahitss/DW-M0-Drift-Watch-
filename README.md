@@ -7,7 +7,7 @@ Model A compares rolling hourly demand regressors. Run
 
 ## Local setup
 
-For the [v1.0.0 release candidate](docs/RELEASE_REPORT.md), use Python 3.12
+For the [v1.1.0 release candidate](docs/RELEASE_REPORT.md), use Python 3.12
 from the repository root. The lock covers core, dashboard, API and test packages.
 
 ```powershell
@@ -63,6 +63,22 @@ The runs and alerts endpoints return pages with `items`, `total`, `limit` and
 `offset`. See the [hardening guide](docs/HARDENING_REPORT.md) for password
 entry, rate limits and the optional PostgreSQL 16 profile. Model B is
 **EXPERIMENTAL**.
+
+## Quickstart replay
+
+With the CSV and trained artifacts in place, activate the local Python environment.
+For authenticated replay, set `DRIFTWATCH_API_KEY` in the shell before startup.
+
+```sh
+docker compose build api
+docker compose up -d --wait
+python scripts/demo_replay.py --scenario all
+```
+
+Refresh [the dashboard](http://127.0.0.1:8501) to see 12 new labeled runs
+in Overview and Alerts. Each request records one window from its own scenario.
+Use `--scenario gradual` for a single scenario across all windows. Generalization
+Benchmark compares the latest bike run with five handwritten digit controls.
 
 ## Repository map
 

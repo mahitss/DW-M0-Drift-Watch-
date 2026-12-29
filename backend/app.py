@@ -13,9 +13,12 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
+from src.data import second_dataset
+
 from . import db, service
 from .auth import Access
-from .schemas import Alert, Feature, Health, Latest, Model, Page, Readiness, Request, Run
+from .schemas import (Alert, DigitsBenchmark, Feature, Health, Latest, Model, Page,
+                      Readiness, Request, Run)
 
 
 logger = logging.getLogger("driftwatch.http")
@@ -33,13 +36,15 @@ async def lifespan(app: FastAPI):
     models = service.models()
     app.state.db = db.initialize(models)
     app.state.monitor = service.Monitor(models)
+    app.state.digits = None
+    app.state.benchmark_lock = Lock()
     try:
         yield
     finally:
         app.state.db.dispose()
 
 
-app = FastAPI(title="DriftWatch", lifespan=lifespan)
+app = FastAPI(title="DriftWatch", version="1.1.0", lifespan=lifespan)
 writer = Lock()
 
 
@@ -99,6 +104,16 @@ def models() -> list[Model]:
     with app.state.db.connect() as conn:
         return [Model(**p) for p in conn.scalars(
             select(db.registry.c.payload).order_by(db.registry.c.name))]
+
+
+@app.get("/benchmarks/second-dataset")
+def digits_benchmark() -> DigitsBenchmark:
+    """Compute once per application lifetime without touching monitoring history."""
+    with app.state.benchmark_lock:
+        if app.state.digits is None:
+            result = second_dataset.evaluate(app.state.monitor.cfg)
+            app.state.digits = DigitsBenchmark.model_validate(result)
+        return app.state.digits
 
 
 @app.post("/monitor/run")

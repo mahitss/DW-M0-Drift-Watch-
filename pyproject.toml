@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "driftwatch"
-version = "1.0.0"
+version = "1.1.0"
 description = "Local monitoring and drift research for hourly bike demand predictions"
 readme = "README.md"
 requires-python = ">=3.10"
