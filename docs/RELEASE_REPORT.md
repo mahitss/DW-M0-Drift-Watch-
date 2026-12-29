@@ -1,5 +1,102 @@
 # DriftWatch | EOS v1.0 Engineering Release Report
 
+## DW-M017 | Disk-backed observability
+
+**DW-M016 APPROVED** at `4f882f496b50960efbf8a3facf5e0bfe471ea8ea`.
+The [merge CI run](https://github.com/mahitss/DW-M0-Drift-Watch-/actions/runs/52568092116)
+passed. The current work is local. No v1.6.0 tag was found.
+See [security triage](SECURITY.md) and [architecture and demo](ARCHITECTURE_AND_DEMO.md).
+
+### Cold-start diagnosis
+
+The DW-M016 probe stopped after 60 attempts while Grafana still logged
+successful migrations. There was no observed permission denial. The old
+Compose configuration had no Grafana health probe, so container startup
+could be mistaken for readiness. In DW-M017 the Grafana process wrote
+`grafana.db`, `grafana.db-wal` and `grafana.db-shm` under the named
+`grafana_data` volume. Dashboard definitions remain read-only.
+
+| Grafana 13.4.1 event | Measured duration |
+| --- | ---: |
+| Initial primary migrations, 732 performed | 50.943734225 s |
+| Initial secret-store migrations, 37 performed | 5.843092457 s |
+| Initial plugin loading, 49 plugins | 7m9.713648118s |
+| Restart primary migrations, 0 performed, 732 skipped | 2.555664 ms |
+
+Plugin loading alone exceeded the old nominal three-minute polling window.
+Slow initialization explains the timeout. The separate effect of WAL on
+speed was not isolated. The new probe checks the HTTP health endpoint for
+database status `ok` and allows 15 minutes for cold initialization.
+
+### Test setup
+
+The isolated Compose project used the observability profile, pinned monitoring
+images and the committed Grafana storage configuration without overrides.
+The application services used the existing DW-M016 verification image,
+the working backend mounted read-only, longer application startup grace
+and a temporary API SQLite database. The API database was separate from
+Grafana storage. This check did not build or certify a release image.
+
+An authenticated comparison of two 205-row numeric CSVs shifted by 500
+reported DRIFT and maximum PSI 12.376338960343299. Reproduce the comparison
+using the [demo guide](ARCHITECTURE_AND_DEMO.md).
+
+### Restart and rendering
+
+`docker compose --profile observability config --quiet` exited 0. The test
+started the profile with `up -d --no-build` and waited for health with
+`up -d --wait --no-build --wait-timeout 1100`. A user preference written
+through the Grafana API provided a persistence marker independent of file
+provisioning. The probe read it before and after `restart grafana`, checked
+the dashboard panel count and queried Prometheus target health.
+
+```text
+before database=ok panels=5 preference=Europe/Oslo prometheus=up
+after database=ok panels=5 preference=Europe/Oslo prometheus=up
+```
+
+Grafana, API and Streamlit reported healthy. The Prometheus target was
+`http://api:8000/metrics`. The admin account's first browser visit logged a
+404 for `grafana-page-history` and a console error. A longer visit observed
+Grafana create the missing record with HTTP 201. The clean result below
+applies to a fresh Chromium process using that initialized account. It does
+not claim an error-free first visit for new users. No errors were filtered
+out of the dashboard check. A separate diagnostic visit to the dashboard
+catalog surfaced HTTP 501 for Grafana's quotas API. That catalog route is
+outside the direct dashboard test.
+
+Playwright 1.62.0 checked visible panels, chart canvas, numeric stat text
+and finite values in the actual datasource replies. The
+[smoke script](../scripts/grafana_smoke.py) exited 0.
+
+```text
+Headless Chromium 151.0.7922.34
+PASS Requests per second
+PASS Monitoring runs
+PASS Unresolved alerts
+PASS Latest maximum PSI
+PASS Webhook delivery attempts
+Browser / datasource errors 0
+```
+
+The temporary Compose containers, network and Grafana volume were removed.
+The restart check does not establish backup recovery or high availability.
+
+### Regression and verdict
+
+Python 3.12.13, pytest 9.0.3 and a separate Docker PostgreSQL 16.16
+instance with the multi-worker test enabled produced the following result.
+
+```text
+================= 193 passed, 1 warning in 251.81s (0:04:11) ==================
+```
+
+The Starlette TestClient HTTPX deprecation remains. **Level 3 — Local
+Research Complete.** Disk-backed observability is verified locally.
+Level 4 still requires a release-aligned image, operational recovery and
+sustained load evidence, managed access and a disposition for the
+[two open security findings](SECURITY.md). Model B remains EXPERIMENTAL.
+
 ## DW-M016 working tree evidence
 
 Base commit `68aa0e2f3e1c2967fad656a6c82c2a4ee2cf64e5` includes DW-M015.
@@ -52,8 +149,8 @@ API returned the dashboard and its datasource proxy returned all five series.
 Grafana panels 5 ['driftwatch_active_alerts', 'driftwatch_latest_max_psi', 'driftwatch_monitor_runs_total', 'driftwatch_requests_total', 'driftwatch_webhook_deliveries_total']
 ```
 
-The default disk-backed Grafana startup, visual browser rendering and
-durability across container removal remain unverified. Both isolated
+At DW-M016, disk-backed startup and browser rendering were unverified.
+DW-M017 covers those checks and a container restart above. Both DW-M016
 Compose projects were removed.
 
 ### Security review

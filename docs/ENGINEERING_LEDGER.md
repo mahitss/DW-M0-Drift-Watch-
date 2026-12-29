@@ -176,7 +176,7 @@
   TestClient HTTPX deprecation remains. Compose configuration validated.
 - No changes to ML code or frozen artifacts. Model B stays **EXPERIMENTAL**.
 
-## DW-M016 | Background retries, observability and audit
+## DW-M016 | APPROVED | Background retries, observability and audit
 
 - Started on `feat/dw-m016-worker-observability-audit` from clean `68aa0e2`.
   The DW-M015 merge was present. No v1.5.0 tag existed. No release
@@ -198,3 +198,24 @@
   Bandit found one medium B310 in the fixed UCI downloader and no high
   issues. pip-audit retained CVE-2026-137940 in Pillow 13.0.0 without a
   published fix. See the [audit details](RELEASE_REPORT.md#security-review).
+- Merged at `4f882f4`. [GitHub Actions CI](https://github.com/mahitss/DW-M0-Drift-Watch-/actions/runs/52568092116)
+  passed in 51 seconds.
+
+## DW-M017 | Grafana persistence, security triage and portfolio walkthrough
+
+- Started from clean main `4f882f4` on `feat/dw-m017-grafana-security-showcase`.
+  No v1.6.0 tag existed. The latest local tag remained v1.3.1.
+- Added a Docker-managed Grafana data volume, SQLite write-ahead logging and
+  a database health check with a 15-minute startup grace period. Grafana
+  13.4.1 completed 732 primary migrations on first boot and skipped all
+  732 on restart. Loading 49 plugins took over seven minutes on first boot.
+- Added [security triage](SECURITY.md) and a [demo guide](ARCHITECTURE_AND_DEMO.md).
+  Bandit reported one medium B310. pip-audit reported one unresolved Pillow
+  advisory and no fixed version. No suppressions or lock changes.
+- The saved user timezone and dashboard survived restart. The read-key
+  scrape stayed UP. Playwright verified all five panels with zero errors
+  on the initialized account. The [release report](RELEASE_REPORT.md#restart-and-rendering)
+  records the first-visit history 404 and the separate catalog limitation.
+  The temporary project and volume were removed.
+- Final `pytest -v` with PostgreSQL 16.16 enabled reported
+  `193 passed, 1 warning in 251.81s (0:04:11)`. Level 3 remains appropriate.
