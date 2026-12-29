@@ -6,6 +6,7 @@ from typing import Literal
 
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request as HTTPRequest
+from starlette.routing import get_route_path
 from contextlib import asynccontextmanager
 from threading import Lock
 from time import perf_counter
@@ -22,7 +23,7 @@ from src.models import colab_bundle
 
 from . import db, service, upload, reports, webhooks
 from .auth import Access
-from .schemas import (Alert, BenchmarkModel, ColabComparison, DigitsBenchmark, Feature, Health, Latest, Model, Page,
+from .schemas import (Alert, BenchmarkModel, ColabComparison, Delivery, DigitsBenchmark, Feature, Health, Latest, Model, Page,
                       Readiness, Request, Run)
 
 
@@ -35,12 +36,13 @@ if not logger.handlers:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.access = Access()
-    app.state.hooks = webhooks.Dispatcher()
+    app.state.requests = 0
     if not app.state.access.enabled:
         logger.warning(json.dumps(dict(timestamp=db.now(), level="WARNING",
                                       message="API key authentication disabled. Local development only.")))
     models = service.models()
     app.state.db = db.initialize(models)
+    app.state.hooks = webhooks.Dispatcher(app.state.db)
     app.state.monitor = service.Monitor(models)
     app.state.digits = None
     app.state.benchmark_lock = Lock()
@@ -59,10 +61,11 @@ writer = Lock()
 async def observe(request, call_next):
     """Generate our own IDs and log only route templates, never user input."""
     started = perf_counter()
+    app.state.requests += 1  # Middleware runs on the worker event loop.
     request_id = uuid4().hex
     try:
-        if request.url.path not in {"/health", "/ready", "/docs", "/openapi.json",
-                                    "/redoc", "/docs/oauth2-redirect"}:
+        if get_route_path(request.scope) not in {"/health", "/ready", "/docs", "/openapi.json",
+                                                "/redoc", "/docs/oauth2-redirect"}:
             request.app.state.access.check(request)
         response = await call_next(request)
     except HTTPException as exc:
@@ -106,6 +109,33 @@ def ready(response: Response) -> Readiness:
         response.status_code = 503
     return Readiness(status="ready" if database and artifacts else "not_ready",
                      database=database, artifacts=artifacts)
+
+
+@app.get("/metrics", response_class=Response)
+def metrics() -> Response:
+    values = db.metric_values(app.state.db)
+    psi = (values.latest or {}).get("metrics", {}).get("max_psi")
+    samples = (
+        ("requests_total", "counter", app.state.requests),
+        ("monitor_runs_total", "counter", values.runs),
+        ("active_alerts", "gauge", values.active),
+        ("latest_max_psi", "gauge", "NaN" if psi is None else psi),
+        ("webhook_deliveries_total", "counter", values.attempts),
+    )
+    body = "".join(f"# TYPE driftwatch_{name} {kind}\ndriftwatch_{name} {value}\n"
+                   for name, kind, value in samples)
+    return Response(body, media_type="text/plain; version=0.0.4", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/webhooks/deliveries")
+def deliveries(limit: int = Query(50, ge=1, le=200),
+               offset: int = Query(0, ge=0, le=2**63-1)) -> Page[Delivery]:
+    return db.delivery_history(app.state.db, limit, offset)
+
+
+@app.post("/webhooks/retry")
+async def retry() -> dict[str, int]:
+    return {"attempted": await app.state.hooks.retry()}
 
 
 @app.get("/models")
@@ -153,7 +183,8 @@ def record_run(req: Request) -> Run:
     source = req.scenario or f"batch:{req.stream}"
     with writer, app.state.db.begin() as conn:
         state = {} if req.scenario else db.previous(conn, source)
-        return db.insert_run(conn, *app.state.monitor.evaluate(req, source, state))
+        return db.insert_run(conn, *app.state.monitor.evaluate(req, source, state),
+                             enqueue=app.state.hooks.url is not None)
 
 
 def record_upload(files: tuple[bytes, ...]) -> Run:
@@ -161,7 +192,7 @@ def record_upload(files: tuple[bytes, ...]) -> Run:
         evaluate = upload.compare if len(files) == 2 else upload.evaluate
         result = evaluate(*files, app.state.monitor)
         with app.state.db.begin() as conn:
-            return db.insert_run(conn, *result)
+            return db.insert_run(conn, *result, enqueue=app.state.hooks.url is not None)
 
 
 @app.post("/monitor/upload", openapi_extra={

@@ -79,13 +79,38 @@ SQLite at `artifacts/driftwatch.db`. On Linux create both directories with write
 access for container UID 1000 before generation. Generated reports inside one-off
 containers are temporary. Use local commands to refresh tracked reports.
 
-Keep the service local. Set `DRIFTWATCH_API_KEY` before startup to require
-`X-API-Key` on data and write routes. Without it, access is open. Use
-`/health` for liveness and `/ready` for database and artifact availability.
+Keep the service local. Setting any key before startup requires exactly one
+`X-API-Key` header on protected routes. With all three unset, access is open
+for local development. Health, readiness and API documentation remain public.
+Use distinct, nonempty printable ASCII keys without outer whitespace.
+
+| Environment variable | Protected operations |
+| --- | --- |
+| `DRIFTWATCH_API_KEY` | Admin access to all routes, including alert resolution and webhook administration |
+| `DRIFTWATCH_READ_API_KEY` | GET routes including metrics, excluding webhook deliveries |
+| `DRIFTWATCH_INGEST_API_KEY` | POST to `/monitor/run`, `/monitor/upload` and `/monitor/compare` only |
+
+Use `/health` for liveness and `/ready` for database and artifact availability.
 The runs and alerts endpoints return pages with `items`, `total`, `limit` and
 `offset`. See the [hardening guide](docs/HARDENING_REPORT.md) for password
 entry, rate limits and the optional PostgreSQL 16 profile. Model B is
 **EXPERIMENTAL**.
+
+## Prometheus scrape
+
+Scrape `GET /metrics` with the read or admin key using an HTTP header.
+Keep secrets out of URLs. The endpoint returns Prometheus text format 0.0.4.
+`driftwatch_requests_total` counts requests received by this process,
+including scrapes and denied requests. Other values come from the database.
+Scrape one worker per shared database for these values, or avoid summing
+duplicate database samples across workers.
+
+| Metric | Meaning |
+| --- | --- |
+| `driftwatch_monitor_runs_total` | Committed monitoring runs |
+| `driftwatch_active_alerts` | Unresolved alert records across all decision levels |
+| `driftwatch_latest_max_psi` | Latest run's maximum PSI, or `NaN` when unavailable |
+| `driftwatch_webhook_deliveries_total` | Claimed delivery attempts including retries, even if interrupted |
 
 ## Quickstart replay
 
@@ -157,9 +182,21 @@ After commit, WARNING and CRITICAL decisions send a JSON POST with run ID,
 timestamp, status, level and reason codes. When signing is enabled, verify
 `X-DriftWatch-Signature` using a constant-time comparison with the lowercase
 hex HMAC-SHA256 of the exact request bytes and the UTF-8 secret. Enforce
-freshness and deduplicate run IDs at the receiver. No redirects or retries.
-The dashboard indicates configuration only. Delivery is best effort, with
-a five-second deadline and at most 16 outstanding sends per process.
+freshness and deduplicate run IDs at the receiver. Allow for delayed retries.
+Redirects are disabled. Each attempt has a five-second deadline and each
+worker allows at most 16 outstanding sends.
+
+Eligible deliveries enter the database in the alert transaction. The API
+tries an immediate send after commit. Inspect `GET /webhooks/deliveries?limit=50&offset=0`
+with an admin key. Trigger `POST /webhooks/retry` manually or from a trusted
+scheduler to process up to 16 due rows per call. There is no background
+scheduler. The response counts attempts, including failed sends.
+The first two failures become due after 30 and 60 seconds. A 2xx response
+marks the row DELIVERED. Three failed attempts mark it EXHAUSTED.
+A worker crash consumes the claimed attempt. After the 60-second lease,
+another retry call can recover it or mark the last attempt EXHAUSTED.
+Retries use the current destination and signing configuration. Review pending
+rows before changing receivers. The database stores neither the URL nor secret.
 
 ## Review Colab results without changing serving models
 

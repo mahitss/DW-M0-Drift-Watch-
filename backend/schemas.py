@@ -186,6 +186,18 @@ class Feature(Contract):
     sparse_expected: bool | None = None
 
 
+class Delivery(Contract):
+    run_id: int
+    alert_state: Literal["WARNING", "CRITICAL"]
+    status: Literal["PENDING", "DELIVERED", "EXHAUSTED"]
+    attempts: int
+    max_attempts: int
+    last_status_code: int | None
+    last_error: str | None
+    next_retry_at: str | None
+    updated_at: str
+
+
 class Alert(Decision):
     id: int
     run_id: int
