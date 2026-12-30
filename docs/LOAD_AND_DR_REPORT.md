@@ -276,3 +276,66 @@ repeat even on unchanged DW-M021 code. Shared-host scheduling and request
 timing are plausible contributors. The original logs cannot establish a
 single cause. Use separate load-generator and server hosts, a fixed arrival
 rate and pool/SQL timing before assigning a production read SLO.
+
+## DW-M023 · Fixed-arrival health isolation
+
+Use the locked environment, Docker and the trusted data and artifacts above.
+Run separately from the repository root, without other benchmark jobs.
+
+```sh
+python scripts/benchmark_health.py
+python scripts/benchmark_health.py --short-switch
+```
+
+Each process starts a fresh PostgreSQL 16.16 container and one local Uvicorn
+server. After warm-up, four 20-second phases schedule 200 health probes
+each at 100 ms intervals. The two middle phases also schedule 40 labeled
+POST /monitor/run calls each at 500 ms intervals, offset 50 ms from the
+health clock. They use four ordered streams of 200-row UCI batches from
+the DW-M022 fixture. No live result is reused. Absolute monotonic deadlines
+are independent of completion. Each phase drains before the next starts.
+
+The client and server share one Python process, with separate event loops.
+Client latency starts when the client coroutine wakes. Scheduled latency
+starts at the target deadline and includes late starts. The probe reports
+nearest-rank p50, p95 and p99 in ms. Middleware time comes from request
+IDs. Benchmark-only instrumentation times AnyIO submission to worker entry,
+the health service including file checks, and SQLAlchemy pool.connect
+including pre-ping. Borrowed tokens and checked-out connections are sampled
+before dispatch and checkout respectively. These spans overlap and their
+percentiles must not be added.
+
+### Default interval
+
+| Phase | Client p50 | p95 | p99 | Scheduled p95 | Middleware p95 | Dispatch p95 | File checks p95 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Idle 1 | 25.287 | 153.314 | 250.732 | 176.342 | 14.824 | 3.635 | 3.033 |
+| Mixed 1 | 39.765 | 231.738 | 401.144 | 314.005 | 30.338 | 8.697 | 7.655 |
+| Mixed 2 | 50.260 | 150.961 | 189.396 | 160.531 | 24.246 | 7.098 | 7.469 |
+| Idle 2 | 30.203 | 349.451 | 523.607 | 418.102 | 13.806 | 6.687 | 2.001 |
+
+Health used zero database connections. No connection was already checked
+out at the sampled write checkouts. Write checkout p95 was 14.638 and
+19.122 ms. At most three of 40 AnyIO tokens were already borrowed. The
+largest client p95 occurred without writes. Health start lag p95 reached
+79.359 ms in that idle phase. The load generator itself experienced delays.
+
+### Benchmark-only 1 ms CPython switch interval
+
+| Phase | Client p50 | p95 | p99 | Scheduled p95 | Middleware p95 | Dispatch p95 | File checks p95 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Idle 1 | 19.710 | 40.084 | 192.350 | 51.741 | 6.673 | 1.559 | 1.021 |
+| Mixed 1 | 27.292 | 84.389 | 133.875 | 98.669 | 12.272 | 2.287 | 4.473 |
+| Mixed 2 | 44.711 | 295.336 | 443.444 | 320.964 | 24.116 | 7.594 | 10.991 |
+| Idle 2 | 20.647 | 59.609 | 147.980 | 70.204 | 6.104 | 1.414 | 1.302 |
+
+All 1,600 measured health calls and 160 live writes across the two runs
+returned HTTP 200. The short-switch run also recorded zero health checkouts
+and at most three borrowed tokens before dispatch. A shorter interval did
+not consistently improve mixed p95. It affects both client and server
+threads and cannot isolate GIL wait from OS scheduling. The observed
+middleware and dispatch tails grew under writes, but neither database pool
+wait nor exhausted worker capacity explains health latency here. No pool,
+interpreter or endpoint changes are justified. Keep the file checks so
+missing artifacts remain visible. A separate load host and scheduler traces
+would be needed to attribute the remaining variance.
