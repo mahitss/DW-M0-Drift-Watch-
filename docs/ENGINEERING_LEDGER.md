@@ -265,3 +265,18 @@ Merged in c6d09df. Published v1.6.0 verification accepted.
 - PostgreSQL-enabled `pytest -v` reported `195 passed, 1 warning in 96.78s (0:01:36)`.
   Existing Starlette TestClient deprecation remains. Frozen hashes matched.
   Level 3 retained.
+
+## DW-M020 — APPROVED (74f9729)
+
+Merged in f3c2836. GitHub Actions passed on main.
+
+## DW-M021 — Frozen replay latency
+
+- [Stage profile and load comparison](LOAD_AND_DR_REPORT.md#four-client-comparison)
+  show replay p95 falling from 2011.034 to 1224.884 ms at four clients.
+  Overall throughput was nearly flat and read latency increased. Live stream
+  evaluation and all writes retain the original transaction path.
+- Normalized PostgreSQL replay records matched across profiles. Backup,
+  restore and API restart passed. No changes to src or serving artifacts.
+- PostgreSQL-enabled regression reported `196 passed, 1 warning in 377.70s (0:06:17)`.
+  The existing Starlette TestClient deprecation remains.

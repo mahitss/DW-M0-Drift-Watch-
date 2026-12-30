@@ -1,6 +1,7 @@
 """Connect stored artifacts and the reusable monitoring pipeline."""
 
 import json
+from copy import deepcopy
 from functools import cached_property
 from pathlib import Path
 
@@ -52,6 +53,8 @@ class Monitor:
         self.cfg = yaml.safe_load(Path("configs/config.yaml").read_text(encoding="utf-8"))
         self.policy = self.cfg["risk"]
         self.baseline = registry[1].metadata.get("baseline")
+        # Per app lifetime, at most 5 scenarios x 12 windows x 2 label modes.
+        self._replays: dict[tuple[str, int, bool], tuple[dict, dict, list[Feature]]] = {}
 
     @cached_property
     def partitions(self):
@@ -80,6 +83,15 @@ class Monitor:
         return joblib.load(path) if path.is_file() else None
 
     def evaluate(self, req: Request, source: str, state: dict) -> tuple[dict, dict, list[Feature]]:
+        # record_run holds the writer lock. Only frozen, stateless replays
+        # are deterministic. Keep live stream history on the original path.
+        if req.scenario and source == req.scenario and not state:
+            key = (req.scenario, req.window, req.labeled_mode)
+            if key not in self._replays:
+                with threadpool_limits(limits=2):
+                    self._replays[key] = self._evaluate(req, source, state)
+            # insert_run adds created_at. Never share mutable records with callers.
+            return deepcopy(self._replays[key])
         with threadpool_limits(limits=2):
             return self._evaluate(req, source, state)
 

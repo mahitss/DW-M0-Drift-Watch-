@@ -59,6 +59,11 @@ async def benchmark(port, env, seconds=120, clients=4):
         await asyncio.gather(*(cycle(i) for i in range(clients)))
         elapsed = perf_counter() - start
     samples["all"] = [sample for group in samples.values() for sample in group]
+    # A fast 429 must never look like a faster successful monitoring write.
+    for key in ("/monitor/run", "all"):
+        accepted = [sample for sample in samples[key] if sample[1] == "200"]
+        if accepted and len(accepted) != len(samples[key]):
+            samples[key + " (200 only)"] = accepted
     print(json.dumps(dict(seconds=seconds, clients=clients, elapsed=round(elapsed, 4),
                           results={k: summarize(v, elapsed) for k, v in samples.items()})),
           flush=True)
