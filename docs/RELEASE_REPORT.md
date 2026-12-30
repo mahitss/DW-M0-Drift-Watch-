@@ -1,8 +1,19 @@
-# DriftWatch v1.7.0 | EOS v1.0 Engineering Release Report
+# DriftWatch v1.7.1 | EOS v1.0 Engineering Release Report
+
+## DW-M026 | v1.7.1 patch verification
+
+The [patch notes](GITHUB_RELEASE_v1.7.1.md) cover the DW-M025 Grafana
+onboarding fixes. Package metadata, FastAPI, both Compose image references,
+the CI version gate and the PostgreSQL restart assertions target 1.7.1.
+Observability Compose validation passed. With PostgreSQL 16.16 enabled,
+the full local suite reported `201 passed, 1 warning in 192.69s (0:03:12)`.
+The warning concerns Starlette TestClient and HTTPX. Model A, Model B and
+the Colab ZIP retained their recorded hashes. The browser results below
+are from DW-M025. A rebuilt 1.7.1 image was not tested in this patch gate.
 
 ## DW-M025 | Grafana first visit
 
-**Post-release verification.** These changes follow DW-M024 on ae0452f.
+**Verification after v1.7.0.** These changes follow DW-M024 on ae0452f.
 The published v1.7.0 tag still has the original behavior documented below.
 The isolated Compose project used the same pinned Grafana 13.4.1 image,
 disk-backed SQLite, PostgreSQL 16.16, authenticated Prometheus and the

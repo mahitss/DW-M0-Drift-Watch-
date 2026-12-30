@@ -344,3 +344,16 @@ Merged in ae0452f. CI passed on main.
   default admin. Temporary users, team, credentials and stack removed.
 - A loopback webhook timeout cleared on a full PostgreSQL-enabled rerun
   (`201 passed, 1 warning in 235.97s (0:03:55)`). No release tag changed.
+
+## DW-M025 — APPROVED (b195088)
+
+Merged in 3dd1361. [DriftWatch CI](https://github.com/mahitss/DW-M0-Drift-Watch-/actions/runs/52804707856)
+passed on the merge commit.
+
+## DW-M026 — v1.7.1 patch
+
+- Aligned version metadata and prepared [Grafana patch notes](GITHUB_RELEASE_v1.7.1.md).
+  The earlier first-visit evidence remains scoped to DW-M025.
+- Observability Compose validation passed. PostgreSQL 16.16 regression
+  reported `201 passed, 1 warning in 192.69s (0:03:12)`. Frozen model
+  and shadow ZIP checksums matched. No serving logic changed.
