@@ -250,3 +250,18 @@
   `193 passed, 1 warning in 175.26s (0:02:55)`. Frozen artifact hashes
   matched. Removed the temporary project, credentials and checkout.
   Level 3 remains appropriate. No release tag or serving model changed.
+
+## DW-M019 — APPROVED (ed185a1)
+
+Merged in c6d09df. Published v1.6.0 verification accepted.
+
+## DW-M020 — Local load, recovery and TLS blueprint
+
+- [Load and recovery evidence](LOAD_AND_DR_REPORT.md) covers 1,366 successful
+  requests at 11.282 RPS, 2,011.034 ms replay p95, PostgreSQL 16.16 restore
+  parity across five tables and API restart. Standalone recovery also passed.
+- [Deployment checklist](PRODUCTION_DEPLOYMENT.md) and Caddy 2.11.9 validation
+  include a local TLS check. Public deployment and off-host recovery remain open.
+- PostgreSQL-enabled `pytest -v` reported `195 passed, 1 warning in 96.78s (0:01:36)`.
+  Existing Starlette TestClient deprecation remains. Frozen hashes matched.
+  Level 3 retained.
