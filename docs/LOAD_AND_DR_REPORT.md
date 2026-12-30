@@ -171,3 +171,108 @@ live batches or first requests for a key.
 Recovery again matched all five table hashes, including 345 runs, 2,405
 features, 345 alerts, two registry entries and two deliveries (one DELIVERED,
 one PENDING). Both sequences and the restarted API total matched.
+
+## DW-M022 · Live batches and read latency
+
+### What changed
+
+The service reuses native thread-pool discovery per Monitor, still entering
+and restoring the two-thread limit on each evaluation. It reuses the validated
+batch timestamps for the end time and lazily loads the partial-batch reference
+once per Monitor. Restart on reference or native library changes. For each
+eligible categorical feature the drift engine now aligns category counts once
+instead of four times. Chi-square, sparse-cell detection, PSI and JS consume
+that same table. Formulas, BH correction, frozen models, stream state checks
+and atomic writes are unchanged. No live evaluation or GET response is cached.
+
+### Fixed-work PostgreSQL 16.16 trials
+
+Run `python scripts/benchmark_live.py` from the repo root with the same
+prerequisites as DW-M020. Use an independent Python process and disposable
+PostgreSQL container per trial. For A use backend and src from fee80bb with
+the new harness. For B use DW-M022. Run sequentially in A1, B1, B2, A2 order.
+All trials used one Uvicorn thread and four closed-loop HTTP clients on
+loopback in the same process, scoped keys, 600 ingests/min, OMP_NUM_THREADS=1
+and no webhook target. Use file redirection for the structured request logs.
+
+Each client cycles through health, metrics and history (limit 10), then a
+write in mixed phases. After one excluded replay cycle per client, each
+performs 40 read-only cycles, 40 cached labeled normal replays and 20 labeled
+live batches on its own stream. The last phase uses 16,000 distinct UCI rows,
+four chronological 4,000-row slices in CSV order, 200 rows per request.
+Frozen Model A predictions are prepared before timing as required by the batch
+contract. This is a throughput fixture including training rows, not a model
+accuracy test. The fixed workload replaces the earlier timed loop to hold
+row counts and input contents constant. Phase RPS includes all verbs.
+
+| Trial | Live POST p50 ms | p95 ms | p99 ms | Live mix RPS | Reads only RPS | Replay mix RPS |
+|---|---:|---:|---:|---:|---:|---:|
+| A1 | 1084.981 | 1472.722 | 1708.239 | 12.619 | 53.986 | 43.177 |
+| B1 | 745.825 | 901.176 | 953.540 | 17.529 | 50.957 | 52.483 |
+| B2 | 750.940 | 941.299 | 1035.843 | 17.360 | 63.000 | 55.554 |
+| A2 | 939.367 | 1100.631 | 1194.258 | 15.114 | 55.527 | 56.365 |
+
+Means of the two trial percentiles fell 26.06% at p50, 28.40% at p95
+and 31.46% at p99. Mean live-mix throughput rose 25.80%. These are not
+pooled percentiles. With 80 live writes per trial, nearest-rank p99 is the
+maximum. Two repetitions cannot establish an SLO. Each trial completed
+1,440 measured requests with no HTTP failures and persisted 244 runs
+including warm-up. The 560 joined live feature rows per trial had the same
+SHA-256 across all four runs after ordering by stream, run and feature and
+excluding generated IDs and creation timestamps. The digest covers run
+payloads, stream states, alerts and feature results
+(`fb526445ca9418bde5b3ec7ba8f70326865985ac83fabd5fe943279c9fd84126`).
+
+### Read latency diagnosis
+
+Original structured request logs (excluding warm-up and restart) separate
+middleware elapsed time from client wall time. The middleware clock starts
+after dispatch to the app and stops before log output and body transmission.
+It includes thread scheduling and handler execution. The client also pays
+for transport, connection scheduling, response reads and contention with the
+server in the same Python process. Client and middleware percentiles are
+independent summaries, not paired differences.
+
+| Read | DW-M020 p95 client / middleware ms | DW-M021 p95 client / middleware ms |
+|---|---:|---:|
+| Health | 27.066 / 4.130 | 386.500 / 36.987 |
+| Metrics | 56.283 / 35.018 | 547.810 / 252.024 |
+| History | 93.539 / 67.019 | 527.604 / 259.494 |
+
+DW-M021 health's **maximum** middleware time was 127.564 ms, below the
+client median of 186.925 ms. Health checks files and takes neither the
+writer lock nor a DB connection. A database-only explanation is ruled out.
+Metrics and history did also slow inside middleware. Both execute fresh
+snapshot queries. Those historical spans cannot distinguish connection
+checkout, SQL execution and worker scheduling. No read handler changed
+in DW-M021 or DW-M022.
+
+Matched client p95 below is in milliseconds, ordered health / metrics /
+history. The harness correlates each client response with its middleware
+log by request ID.
+
+| Trial | Reads only | Replay mix | Live mix |
+|---|---|---|---|
+| A1 | 103.039 / 105.399 / 124.575 | 115.715 / 143.291 / 136.932 | 29.828 / 115.311 / 124.386 |
+| B1 | 115.253 / 126.639 / 134.163 | 82.820 / 106.157 / 112.681 | 56.793 / 74.864 / 111.059 |
+| B2 | 82.844 / 97.889 / 99.124 | 92.913 / 100.385 / 114.140 | 55.062 / 64.005 / 112.568 |
+| A2 | 108.129 / 104.507 / 121.226 | 74.175 / 98.500 / 92.782 | 35.757 / 38.232 / 74.154 |
+
+Run `python scripts/benchmark_live.py --read-probe` to reproduce a separate
+control with four warm-up records, no further writes and 60 reads per path
+per phase. A 300 ms pause before each call is excluded from latency.
+
+| Pause ms | RPS | Health median ms | Client p95 health / metrics / history ms |
+|---:|---:|---:|---|
+| 0 | 52.844 | 58.423 | 100.204 / 102.034 / 106.735 |
+| 300 | 11.145 | 35.287 | 182.091 / 71.665 / 94.745 |
+| 300 | 11.346 | 35.742 | 53.900 / 73.239 / 88.969 |
+| 0 | 64.233 | 51.062 | 84.025 / 90.583 / 84.254 |
+
+Faster writes let closed-loop clients issue reads sooner. Pacing alone
+changed typical latency even with no writes. Live-mix health p95 increased
+in both optimized trials. The much larger historical regression did not
+repeat even on unchanged DW-M021 code. Shared-host scheduling and request
+timing are plausible contributors. The original logs cannot establish a
+single cause. Use separate load-generator and server hosts, a fixed arrival
+rate and pool/SQL timing before assigning a production read SLO.

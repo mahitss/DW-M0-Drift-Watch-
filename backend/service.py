@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 import yaml
 from fastapi import HTTPException
-from threadpoolctl import threadpool_limits
+from threadpoolctl import ThreadpoolController
 
 from src.alerts.engine import AlertEngine
 from src.anomaly.detector import fit_anomaly_detector
@@ -82,17 +82,26 @@ class Monitor:
         path = ART / "model_b.joblib"
         return joblib.load(path) if path.is_file() else None
 
+    @cached_property
+    def pools(self):
+        # Discover native libraries once. Each evaluation still restores limits.
+        return ThreadpoolController()
+
+    @cached_property
+    def partial_reference(self):
+        return pd.read_csv(CSV, nrows=12165)
+
     def evaluate(self, req: Request, source: str, state: dict) -> tuple[dict, dict, list[Feature]]:
         # record_run holds the writer lock. Only frozen, stateless replays
         # are deterministic. Keep live stream history on the original path.
         if req.scenario and source == req.scenario and not state:
             key = (req.scenario, req.window, req.labeled_mode)
             if key not in self._replays:
-                with threadpool_limits(limits=2):
+                with self.pools.limit(limits=2):
                     self._replays[key] = self._evaluate(req, source, state)
             # insert_run adds created_at. Never share mutable records with callers.
             return deepcopy(self._replays[key])
-        with threadpool_limits(limits=2):
+        with self.pools.limit(limits=2):
             return self._evaluate(req, source, state)
 
     def _evaluate(self, req: Request, source: str, state: dict):
@@ -107,6 +116,7 @@ class Monitor:
             episode = scenarios(test.iloc[:13*size], size, .95)[req.scenario]
             prefix = episode.iloc[:(req.window+1)*size]
             block = prefix.iloc[size:]
+            stamps = hourly_timestamps(block)
             predictions = pd.Series(a.predict(build_features(prefix)), index=prefix.index).iloc[size:]
         else:
             block = pd.DataFrame([row.model_dump() for row in req.batch or []])
@@ -123,14 +133,14 @@ class Monitor:
 
         metrics = {}
         if len(block):
-            end = hourly_timestamps(block)[-1].isoformat()
+            end = stamps[-1].isoformat()
         if len(block) < size:
             status = "INSUFFICIENT_EVIDENCE"
             risk = Risk(status=status, labeled_mode=labeled)
             decision = engine.update(status)
             if len(block) and CSV.is_file():
-                train = pd.read_csv(CSV, nrows=12165)
-                reports.append(evaluate_feature_drift(train, block, WEATHER, CATEGORIES, self.cfg))
+                reports.append(evaluate_feature_drift(
+                    self.partial_reference, block, WEATHER, CATEGORIES, self.cfg))
         else:
             windows = monitoring_windows(block, predictions, ref, rp, forest, self.cfg,
                                          labeled, previous_mae=previous, reports=reports)

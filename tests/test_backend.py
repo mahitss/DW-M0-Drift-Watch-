@@ -80,6 +80,28 @@ def test_stream_persistence(client):
     assert len(client.get("/monitor/runs").json()["items"]) == 2
 
 
+def test_partial_stream_reference_reuse(client, tmp_path, monkeypatch):
+    csv = tmp_path / "partial.csv"
+    pd.DataFrame(observations(200)).to_csv(csv, index=False)
+    monkeypatch.setattr(service, "CSV", csv)
+    calls = []
+    original = pd.read_csv
+
+    def read(*args, **kwargs):
+        calls.append(args[0])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(pd, "read_csv", read)
+    rows = observations(6)
+    for start in (0, 3):
+        response = client.post("/monitor/run", json={"batch": rows[start:start+3]})
+        assert response.status_code == 200
+        assert response.json()["end"] == f"2013-01-01T0{start+2}:00:00"
+        assert response.json()["status"] == "INSUFFICIENT_EVIDENCE"
+    assert calls == [csv]
+    assert client.post("/monitor/run", json={"batch": rows}).status_code == 422
+
+
 def test_missing_artifacts(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "sqlite:///:memory:")
     monkeypatch.setattr(service, "ART", tmp_path)
