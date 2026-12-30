@@ -295,3 +295,18 @@ Merged in fee80bb. GitHub Actions passed on main.
   Historical read tails did not reproduce. Live-mix health p95 increased.
 - PostgreSQL-enabled regression reported `200 passed, 1 warning in 72.84s (0:01:12)`.
   Existing Starlette TestClient deprecation remains.
+
+## DW-M022 — APPROVED (43f801f)
+
+Merged in cf83cff. GitHub Actions passed on main.
+
+## DW-M023 — Fixed-rate health probe and v1.7.0 release preparation
+
+- [Health isolation](LOAD_AND_DR_REPORT.md#dw-m023--fixed-arrival-health-isolation)
+  showed no DB checkouts from health or worker saturation. The 1 ms switch
+  control had inconsistent tails. Retained existing liveness behavior.
+- Aligned package, OpenAPI, Compose, CI, restart checks and documentation.
+  Prepared [release notes](GITHUB_RELEASE_v1.7.0.md). No publication or tag.
+- Observability Compose configuration passed. PostgreSQL-enabled regression
+  reported `200 passed, 1 warning in 150.60s (0:02:30)`. The Starlette
+  TestClient deprecation remains.

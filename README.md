@@ -1,12 +1,13 @@
-# DriftWatch v1.6.0 | Local monitoring and observability
+# DriftWatch v1.7.0 | Local monitoring and observability
 
 [Architecture and interview demo](docs/ARCHITECTURE_AND_DEMO.md) ·
 [Security triage](docs/SECURITY.md) · [Release evidence](docs/RELEASE_REPORT.md)
 
 Monitor hourly demand forecasts or compare two numeric CSV batches.
-The [v1.6.0 release notes](docs/GITHUB_RELEASE_v1.6.0.md) cover scoped
-API keys, [background webhook retries](#optional-alert-webhook) and
-[Prometheus and Grafana](#optional-prometheus-and-grafana).
+The [v1.7.0 release notes](docs/GITHUB_RELEASE_v1.7.0.md) cover live batch
+performance, PostgreSQL recovery and the [TLS blueprint](docs/PRODUCTION_DEPLOYMENT.md).
+See the [load and recovery report](docs/LOAD_AND_DR_REPORT.md) for the
+fixed-rate health probe and limits of the local measurements.
 
 In the [Tesla T4 shadow study](docs/MODEL_A_GPU_SHADOW_REPORT.md), LightGBM reduced test
 MAE from 30.7463 to 30.5489 (−0.64%) and remains shadow-only. Frozen Model A
@@ -55,7 +56,7 @@ Independent production failure logs are still needed.
 
 ## Docker Compose quickstart
 
-The API and dashboard share `driftwatch:1.6.0`. Check the API version at
+The API and dashboard share `driftwatch:1.7.0`. Check the API version at
 `/openapi.json` under `info.version`. The opt-in PostgreSQL 16 check uses
 the built image, local data and frozen models, and free loopback ports 8000
 and 8501. Run `docker compose --profile postgres config --quiet`, then

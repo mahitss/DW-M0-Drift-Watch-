@@ -1,4 +1,28 @@
-# DriftWatch v1.6.0 | EOS v1.0 Engineering Release Report
+# DriftWatch v1.7.0 | EOS v1.0 Engineering Release Report
+
+## DW-M023 | v1.7.0 release candidate
+
+**Local preparation only.** The package, OpenAPI version, Compose images
+for API and dashboard, CI version check and PostgreSQL restart assertions
+target `1.7.0`. See the [draft release notes](GITHUB_RELEASE_v1.7.0.md)
+and [load, health and recovery evidence](LOAD_AND_DR_REPORT.md).
+
+DW-M020 restored all five tables after dropping and recreating a disposable
+PostgreSQL 16.16 database. DW-M021 optimized repeated frozen scenario replays.
+DW-M022 reduced mean trial live POST p95 by 28.4% and increased live-mix
+throughput by 25.8% across four local trials. DW-M023 separately probes
+health at fixed arrivals. No serving model or alert policy changed.
+
+Local PostgreSQL 16.16 regression reported
+`200 passed, 1 warning in 150.60s (0:02:30)`. The warning concerns
+Starlette TestClient and HTTPX. The observability Compose configuration
+validated. Across both probe runs, 1,600 health requests and 160 live
+writes succeeded. Health made no DB checkouts. No worker saturation was
+observed and the switch-interval control did not justify runtime tuning.
+
+Historical sections below retain the versions actually tested. The v1.6.0
+image and Chromium results do not certify a v1.7.0 image. Remote CI, tag
+creation and publication remain pending.
 
 ## DW-M019 | Published v1.6.0 live verification
 
@@ -674,6 +698,8 @@ process-local quotas are insufficient for public multi-tenant deployment.
 
 ## 10. Final verdict
 
-**Level 3 — Local Research Complete.** The published v1.6.0 tag passed
-the live Compose and browser checks documented in DW-M019. Sustained load,
-centralized role management and native TLS remain outside this certification.
+**Level 3 — Local Research Complete.** The v1.7.0 candidate has local
+load and recovery evidence. The published v1.6.0 tag passed the live
+Compose and browser checks documented in DW-M019. Production latency
+guarantees, centralized identity management, off-host recovery and public
+TLS remain outside this certification.
