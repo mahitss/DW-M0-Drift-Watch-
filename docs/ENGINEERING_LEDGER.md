@@ -230,3 +230,23 @@
   configuration validated. All three frozen artifact hashes matched.
 - Gate the annotated v1.6.0 tag on a successful main CI run for the same
   SHA. Preserve the five earlier tags.
+- **APPROVED** at `b76ca6d`. [CI passed](https://github.com/mahitss/DW-M0-Drift-Watch-/actions/runs/52575923972)
+  and the [v1.6.0 release](https://github.com/mahitss/DW-M0-Drift-Watch-/releases/tag/v1.6.0)
+  was published.
+
+## DW-M019 | Exact v1.6.0 release verification
+
+- Built the detached release commit `b76ca6d4b8b188c277b43d326f691aa321707b8e`
+  without source overrides. Both Compose application containers used the
+  same image. The package and OpenAPI reported 1.6.0.
+- Playwright Chromium checked six Streamlit tabs, both CSV workflows,
+  Markdown and JSON downloads, and the pair comparison chart. PostgreSQL
+  16.16 retained two runs and two distinct alerts across restart.
+- Prometheus 3.17.0 scraped all five metrics. Grafana 13.4.1 retained
+  its timezone preference and five panels. On the initialized account,
+  the tagged browser test reported zero browser or datasource errors.
+  The first-visit history 404 is recorded in the [release evidence](RELEASE_REPORT.md#dw-m019--published-v160-live-verification).
+- Full tagged regression with PostgreSQL enabled reported
+  `193 passed, 1 warning in 175.26s (0:02:55)`. Frozen artifact hashes
+  matched. Removed the temporary project, credentials and checkout.
+  Level 3 remains appropriate. No release tag or serving model changed.
