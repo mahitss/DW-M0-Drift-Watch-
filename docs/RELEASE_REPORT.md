@@ -1,10 +1,118 @@
 # DriftWatch v1.7.0 | EOS v1.0 Engineering Release Report
 
+## DW-M024 | Published v1.7.0 live verification
+
+The [published release](https://github.com/mahitss/DW-M0-Drift-Watch-/releases/tag/v1.7.0)
+uses annotated tag object `08c32c8b790b14c4ebcedb2a7335c4f6c86ae026`.
+The remote tag, detached checkout and [successful CI run](https://github.com/mahitss/DW-M0-Drift-Watch-/actions/runs/52722778877)
+all identify commit `3d763f93c0f9f809abc389bdda94aef1bfacf73c`.
+This evidence commit is separate from the tested release.
+
+### Build and authenticated workflow
+
+Docker 29.9.3 and Compose v5.7.0 built the tagged Dockerfile in a clean
+detached worktree. The package check reported no broken requirements.
+Both application containers used image `driftwatch:1.7.0`, ID
+`sha256:cf1689d51e4ba026f94926318b1ea15afe928bd5920274c6b3d2215ee7d7fb65`.
+Installed package and OpenAPI versions both reported 1.7.0. The isolated
+Compose project enabled postgres and observability with fresh volumes,
+scoped credentials and external delivery disabled. No source overlays
+or Compose overrides were used. Copies of hour.csv, both serving models
+and the GPU ZIP matched the four SHA-256 values in DW-M019 below.
+
+PostgreSQL 16.16 started with zero monitoring runs. Playwright 1.62.0
+initially lacked its matching Chromium executable. After installing the
+matching headless shell in a temporary directory, the unchanged tagged
+`python scripts/browser_smoke.py` exited successfully.
+
+```text
+http://127.0.0.1:8000/health 200
+http://127.0.0.1:8501 200
+Authenticated Chromium / 6 tabs / CSV run #1
+Overview driftwatch-1.md PASS
+Drift DRIFT Alert INFO
+Alerts driftwatch-1.json PASS
+CSV pair #2 / DRIFT / Wasserstein chart / anomaly summary PASS
+```
+
+SQL showed runs 1 (custom_csv) and 2 (custom_pair) and two alerts on
+distinct runs. Read-key pagination at limit one returned IDs 2, 1 and an
+empty page with total two. The comparison JSON showed DRIFT on latency.
+Readiness confirmed database and artifacts. The shadow endpoint returned
+VERIFIED, LightGBM, cuda and shadow_only=true.
+
+### Observability and persistence
+
+Promtool validated the running configuration. The metrics endpoint returned
+401 without a key, 403 with ingest scope and 200 with read scope. Prometheus
+3.17.0 reported `http://api:8000/metrics` UP. Grafana 13.4.1 reported
+database=ok and five provisioned panels. SQLite, WAL and shared-memory files
+were present under /var/lib/grafana. An independently saved Europe/Oslo
+user timezone served as a persistence marker.
+
+**First-visit limitation.** Both initial Grafana smoke attempts rendered
+all five panels but failed the strict error assertion on a page-history
+404 and a console error. Docker Desktop was offline on resumption. Starting
+it and bringing up the same project preserved the SQL records and timezone.
+During a longer browser session, visiting the dashboard list produced
+a history POST 201 followed by GET 200. Two quota usage requests on that
+list returned HTTP 501. Those errors remain outside the clean panel check.
+No errors were filtered from the tagged scripts.
+
+The unchanged `python scripts/grafana_smoke.py` passed with the initialized
+account. For the controlled restart, PostgreSQL and Grafana restarted first,
+followed by the API after database health. Compose returned to readiness.
+The same SQL rows, pagination, report, shadow status, five panels and
+Europe/Oslo preference survived. Prometheus was UP at each sample.
+
+| Prometheus sample | After Streamlit | After Docker recovery | After controlled restart |
+|---|---:|---:|---:|
+| driftwatch_requests_total | 93 | 16 | 5 |
+| driftwatch_monitor_runs_total | 2 | 2 | 2 |
+| driftwatch_active_alerts | 2 | 2 | 2 |
+| driftwatch_latest_max_psi | 12.376338960343299 | 12.376338960343299 | 12.376338960343299 |
+| driftwatch_webhook_deliveries_total | 0 | 0 | 0 |
+
+The request counter resets with the API process and includes probes.
+After the controlled restart a new browser process again reported
+
+```text
+Headless Chromium 151.0.7922.34
+PASS Requests per second
+PASS Monitoring runs
+PASS Unresolved alerts
+PASS Latest maximum PSI
+PASS Webhook delivery attempts
+Browser / datasource errors 0
+```
+
+To reproduce, use the DW-M019 procedure below with `v1.7.0` and a new
+project name. Install the matching Playwright Chromium shell, start with
+empty SQL history, run the Streamlit test, then allow two scrapes. Record
+the first Grafana visit separately. Visit the dashboard list and wait for
+history initialization before repeating the panel test and restart checks.
+
+### Tagged regression and cleanup
+
+The first test environment passed empty key variables, triggering the
+expected blank-key rejection. With only the PostgreSQL test URL configured,
+one run reported 199 passes and a worker readiness timeout. A complete
+rerun in the detached worktree with unchanged timeouts and the two-worker
+test enabled finished successfully.
+
+```text
+================= 200 passed, 1 warning in 160.30s (0:02:40) ==================
+```
+
+The warning concerns Starlette TestClient and HTTPX. The isolated containers,
+network, volumes, credentials and worktree were removed. The temporary
+Chromium installation was uninstalled. The local application image remains.
+
 ## DW-M023 | v1.7.0 release candidate
 
-**Local preparation only.** The package, OpenAPI version, Compose images
+**Preparation snapshot.** The package, OpenAPI version, Compose images
 for API and dashboard, CI version check and PostgreSQL restart assertions
-target `1.7.0`. See the [draft release notes](GITHUB_RELEASE_v1.7.0.md)
+target `1.7.0`. See the [release notes](GITHUB_RELEASE_v1.7.0.md)
 and [load, health and recovery evidence](LOAD_AND_DR_REPORT.md).
 
 DW-M020 restored all five tables after dropping and recreating a disposable
@@ -20,9 +128,8 @@ validated. Across both probe runs, 1,600 health requests and 160 live
 writes succeeded. Health made no DB checkouts. No worker saturation was
 observed and the switch-interval control did not justify runtime tuning.
 
-Historical sections below retain the versions actually tested. The v1.6.0
-image and Chromium results do not certify a v1.7.0 image. Remote CI, tag
-creation and publication remain pending.
+Historical sections below retain the versions actually tested. DW-M024
+above records the subsequent publication and release-specific checks.
 
 ## DW-M019 | Published v1.6.0 live verification
 
@@ -698,8 +805,8 @@ process-local quotas are insufficient for public multi-tenant deployment.
 
 ## 10. Final verdict
 
-**Level 3 — Local Research Complete.** The v1.7.0 candidate has local
-load and recovery evidence. The published v1.6.0 tag passed the live
-Compose and browser checks documented in DW-M019. Production latency
+**Level 3 — Local Research Complete.** Published v1.7.0 passed the live
+Compose, PostgreSQL, Prometheus and initialized-account browser checks
+in DW-M024. The Grafana first-visit and quota errors remain open. Production latency
 guarantees, centralized identity management, off-host recovery and public
 TLS remain outside this certification.
