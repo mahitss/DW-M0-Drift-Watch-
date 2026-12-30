@@ -1,5 +1,161 @@
 # DriftWatch v1.6.0 | EOS v1.0 Engineering Release Report
 
+## DW-M019 | Published v1.6.0 live verification
+
+**Release identity.** The [published release](https://github.com/mahitss/DW-M0-Drift-Watch-/releases/tag/v1.6.0)
+uses annotated tag object `6de41da2070d4ad59e13d67222166cd0a5935203`
+and commit `b76ca6d4b8b188c277b43d326f691aa321707b8e`.
+[DriftWatch CI](https://github.com/mahitss/DW-M0-Drift-Watch-/actions/runs/52575923972)
+passed on that commit. The evidence update is separate from the tag.
+
+### Build and isolation
+
+The build used a clean detached tag worktree, Docker 29.9.3 and Compose
+v5.7.0 with the `postgres` and `observability` profiles. Both application
+containers ran the same locally built `driftwatch:1.6.0` image with ID
+`sha256:2bd00ff7db4b093cfe372bf887b9e013fd94cbf05eae9aab14ff665b7e68e821`.
+There were no source overlays, Compose overrides or in-memory database
+substitutions. The installed package and OpenAPI each reported 1.6.0.
+The image build reported `No broken requirements found.`
+
+The first build was stopped for low host disk space. After clearing
+approved package caches, the same tagged Dockerfile built successfully.
+Docker Desktop was started again before testing. A dedicated Compose
+project isolated the database, network and Grafana storage. Temporary
+credentials scoped API access and protected the scrape. External webhooks
+and the optional retry worker were disabled.
+
+The tag excludes datasets and model weights. Local copies of the trusted
+inputs were checked separately. These SHA-256 values identify the tested files.
+
+| Input | SHA-256 |
+| --- | --- |
+| UCI hour.csv | `e03de4ee4ef4dc376ac6e04bf829673c6269e8eba5c60fa121640fa2f829504f` |
+| Model A | `816f6d7e512d80958b4fbb7dcdbd4f3bb471508fa9b179b62eb36c976f3a814d` |
+| Model B | `6e4d68f03b7a08fb220e7293fd9bf7d0b95e7d4ad0a5a3860c7630e7e7fc42b7` |
+| Colab ZIP | `555638d72fcd573c5effe6f84ab9e71517c7c62088580ef2b8c5aa49496be660` |
+
+### Streamlit and PostgreSQL
+
+PostgreSQL reported 16.16 and zero monitoring runs before the test.
+Playwright 1.62.0 ran the tagged `python scripts/browser_smoke.py` against
+the live API and dashboard. The authenticated browser checked CSV upload,
+report contents, comparison results and the absence of Streamlit exceptions.
+
+```text
+http://127.0.0.1:8000/health 200
+http://127.0.0.1:8501 200
+Authenticated Chromium / 6 tabs / CSV run #1
+Overview driftwatch-1.md PASS
+Drift DRIFT Alert INFO
+Alerts driftwatch-1.json PASS
+CSV pair #2 / DRIFT / Wasserstein chart / anomaly summary PASS
+```
+
+SQL returned `1|custom_csv` and `2|custom_pair` with two alerts for two
+distinct run IDs. API pagination at limit one returned IDs 2, 1 and an
+empty page. The JSON comparison report identified the latency feature.
+The shadow endpoint returned VERIFIED, LightGBM, CUDA and shadow-only.
+No GPU training or model promotion occurred.
+
+### Prometheus and Grafana
+
+Promtool validated the live Prometheus configuration. A request without
+a key returned HTTP 401 and an ingest key returned 403 at `/metrics`.
+The read-key target `http://api:8000/metrics` was UP. The first recorded
+snapshot after the browser test contained the following samples.
+
+```text
+driftwatch_requests_total 98
+driftwatch_monitor_runs_total 2
+driftwatch_active_alerts 2
+driftwatch_latest_max_psi 12.376338960343299
+driftwatch_webhook_deliveries_total 0
+```
+
+The request counter is process-local and includes probes. Zero delivery
+attempts are expected with webhooks disabled. A first visit to Grafana
+13.4.1 returned 404 for uninitialized user history before Grafana created
+that record with HTTP 201. A saved user timezone provides a persistence
+marker independent of the provisioned dashboard.
+
+### Restart and browser evidence
+
+After restarting PostgreSQL and Grafana, the test waited for PostgreSQL
+health, restarted the API and waited for Compose readiness. Direct SQL
+and authenticated HTTP probes again showed both original runs, two
+distinct alerts, the same report feature and correct pagination. The
+Prometheus 3.17.0 scrape retained all four database-derived values. The
+observed request count changed from 98 to 9 across the API restart.
+Grafana stored its SQLite database and write-ahead log on a Docker volume
+at `/var/lib/grafana`. The independent preference check produced the following output.
+
+```text
+before 13.4.1 database=ok panels=5 preference=Europe/Oslo prometheus=up
+after 13.4.1 database=ok panels=5 preference=Europe/Oslo prometheus=up
+```
+
+The tagged `python scripts/grafana_smoke.py` ran after restart in a new
+browser process with the initialized account. It required finite query
+results and visible panel contents. It exited 0.
+
+```text
+Headless Chromium 151.0.7922.34
+PASS Requests per second
+PASS Monitoring runs
+PASS Unresolved alerts
+PASS Latest maximum PSI
+PASS Webhook delivery attempts
+Browser / datasource errors 0
+```
+
+### Reproduction
+
+1. Check out `v1.6.0` into a clean worktree. Supply the trusted local data
+   and artifacts above. Use a fresh project, free loopback ports and
+   separate credentials following the [setup guide](../README.md).
+2. Set `DATABASE_URL` to the PostgreSQL service using host `postgres` and
+   container port 5432. Set the matching `POSTGRES_PASSWORD`, the three
+   scoped keys and `DRIFTWATCH_GRAFANA_PASSWORD`. Leave external delivery
+   disabled. Use the same unique Compose project name for every command.
+3. With both profiles selected, validate configuration, build the API,
+   start PostgreSQL and wait for its health before starting the application
+   services. The release uses one shared image for the API and dashboard.
+
+   ```sh
+   docker compose --profile postgres --profile observability config --quiet
+   docker compose --profile postgres --profile observability build api
+   docker compose --profile postgres --profile observability up -d --wait postgres
+   docker compose --profile postgres --profile observability up -d --no-build --wait --wait-timeout 1200
+   ```
+
+4. Run the Streamlit smoke test against empty history. Wait for two
+   scrapes, open Grafana and let the account initialize. Save a unique
+   timezone. Restart the services in the order above, recheck SQL,
+   history, target health and the timezone, then run the Grafana smoke
+   test. Remove only the disposable project and its volumes.
+
+### Regression and teardown
+
+The detached tag checkout ran `pytest -v` under Python 3.12.13 and pytest
+9.0.3. The opt-in PostgreSQL test used the host port of the live 16.16
+service with its own temporary schema. The two-worker test passed.
+
+```text
+================= 193 passed, 1 warning in 175.26s (0:02:55) ==================
+```
+
+The warning was the existing Starlette TestClient HTTPX deprecation.
+Both browser scripts ran separately from these 193 tests. The tracked
+checkout stayed clean and the input hashes matched after testing.
+The isolated containers, network, project volumes, temporary credential
+file and worktree were removed. The local release image remains available.
+
+**Scope.** This closes the release-specific image and browser gap in
+DW-M018. It does not certify an external webhook receiver, backup restore,
+sustained production load or anonymous access. The [security findings](SECURITY.md)
+remain open. Model B remains **EXPERIMENTAL** and LightGBM remains shadow-only.
+
 ## DW-M018 | Release gate
 
 The package, FastAPI metadata, both Compose image references, CI and
@@ -518,6 +674,6 @@ process-local quotas are insufficient for public multi-tenant deployment.
 
 ## 10. Final verdict
 
-**Level 3 — Local Research Complete.** Version alignment is complete.
-The stack and browser results apply to the builds named above. Sustained load,
+**Level 3 — Local Research Complete.** The published v1.6.0 tag passed
+the live Compose and browser checks documented in DW-M019. Sustained load,
 centralized role management and native TLS remain outside this certification.
