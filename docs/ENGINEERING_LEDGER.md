@@ -310,3 +310,21 @@ Merged in cf83cff. GitHub Actions passed on main.
 - Observability Compose configuration passed. PostgreSQL-enabled regression
   reported `200 passed, 1 warning in 150.60s (0:02:30)`. The Starlette
   TestClient deprecation remains.
+
+## DW-M023 — APPROVED (cdf9d52)
+
+Merged in 3d763f9. CI passed and v1.7.0 was tagged and published.
+
+## DW-M024 — Published v1.7.0 verification
+
+- [Release evidence](RELEASE_REPORT.md#dw-m024--published-v170-live-verification)
+  records the detached tag build, PostgreSQL 16.16 persistence, authenticated
+  Prometheus 3.17.0 scrape and Grafana 13.4.1 restart checks.
+- Chromium passed the Streamlit upload, exports and pair comparison. All
+  five Grafana panels passed before and after controlled restart with
+  initialized history. Fresh-account history 404 and list-page quota 501
+  responses remain documented limitations.
+- Tagged regression rerun with PostgreSQL enabled reported
+  `200 passed, 1 warning in 160.30s (0:02:40)`. The report records the
+  earlier environment error and worker timeout. Frozen hashes matched.
+  Level 3 retained. No serving code, release or tag changes.
