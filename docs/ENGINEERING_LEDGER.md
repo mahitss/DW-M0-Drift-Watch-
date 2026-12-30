@@ -328,3 +328,19 @@ Merged in 3d763f9. CI passed and v1.7.0 was tagged and published.
   `200 passed, 1 warning in 160.30s (0:02:40)`. The report records the
   earlier environment error and worker timeout. Frozen hashes matched.
   Level 3 retained. No serving code, release or tag changes.
+
+## DW-M024 — APPROVED (b42ada1)
+
+Merged in ae0452f. CI passed on main.
+
+## DW-M025 — Grafana first visit
+
+- [Release evidence](RELEASE_REPORT.md#dw-m025--grafana-first-visit)
+  records the original history 404 and quota 501, native unified storage
+  configuration and per-account history initialization. Existing history
+  survived container recreation unchanged.
+- Chromium on a new volume passed five panels and both quota queries
+  with zero browser errors for a new Viewer with team membership and the
+  default admin. Temporary users, team, credentials and stack removed.
+- A loopback webhook timeout cleared on a full PostgreSQL-enabled rerun
+  (`201 passed, 1 warning in 235.97s (0:03:55)`). No release tag changed.

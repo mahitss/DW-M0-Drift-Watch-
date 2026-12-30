@@ -2,6 +2,7 @@
 import json
 import shutil
 import subprocess
+from configparser import ConfigParser
 from pathlib import Path
 from threading import Event
 
@@ -104,6 +105,22 @@ def test_scrape_contract():
     assert job["static_configs"][0]["targets"] == ["api:8000"]
     assert job["metrics_path"] == "/metrics" and job["follow_redirects"] is False
     assert job["http_headers"] == {"X-API-Key": {"files": ["/run/secrets/metrics_key"]}}
+
+
+def test_grafana_first_visit_configuration():
+    grafana = yaml.safe_load(Path("docker-compose.yml").read_text())["services"]["grafana"]
+    files = {}
+    for mount in grafana["volumes"]:
+        source, target, *flags = mount.split(":")
+        if flags == ["ro"]:
+            files[target] = Path(source)
+    config = ConfigParser()
+    config.read_string(files["/etc/grafana/grafana.ini"].read_text())
+    overrides = files[config["unified_storage"]["overrides_path"]]
+    assert yaml.safe_load(overrides.read_text()) == {"overrides": {}}
+    cmd, shell, script, mode = grafana["healthcheck"]["test"]
+    assert (cmd, shell, mode) == ("CMD", "sh", "--health")
+    assert b"\r" not in files[script].read_bytes()
 
 
 @pytest.mark.skipif(not shutil.which("docker"), reason="Docker CLI unavailable")

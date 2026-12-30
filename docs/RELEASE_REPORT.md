@@ -1,5 +1,71 @@
 # DriftWatch v1.7.0 | EOS v1.0 Engineering Release Report
 
+## DW-M025 | Grafana first visit
+
+**Post-release verification.** These changes follow DW-M024 on ae0452f.
+The published v1.7.0 tag still has the original behavior documented below.
+The isolated Compose project used the same pinned Grafana 13.4.1 image,
+disk-backed SQLite, PostgreSQL 16.16, authenticated Prometheus and the
+v1.7.0 application image. A labeled normal replay produced finite PSI.
+
+### Reproduction and fixes
+
+- A fresh login produced two page-history GET 404s and two quota GET 501s
+  across the dashboard and list. The pinned client reads a per-user
+  resource before its delayed first write. The [history helper](../ops/grafana/history.sh)
+  creates empty history as the account itself before browser use. It runs
+  for admin during Compose readiness and separately at Viewer onboarding.
+  It never patches an existing record. A real one-entry history retained
+  the same SHA-256 after container recreation.
+- The quota API reported `overrides service not configured on resource server`.
+  Enabling legacy quotas did not resolve it and was reverted. Grafana's
+  [unified storage settings](https://github.com/grafana/grafana/blob/v13.4.1/pkg/setting/setting_unified_storage.go)
+  and [resource client](https://github.com/grafana/grafana/blob/v13.4.1/pkg/storage/unified/client.go)
+  use `overrides_path` to start the overrides service. A read-only empty
+  mapping enables real folder and dashboard usage queries with no new
+  enforcement policy.
+- An unaffiliated Viewer passed both endpoints but received a separate
+  403 on team search from the list. An ordinary team membership gave that
+  account HTTP 200. The test assigns a temporary team and verifies Viewer
+  role. No organization-wide permission changes or error filters were used.
+
+### Clean-volume Chromium results
+
+After Compose readiness and two scrapes, the first browser session used
+`python scripts/grafana_smoke.py --fresh`. No browser warm-up was performed.
+Playwright 1.62.0 checked numeric Prometheus responses, rendered panels,
+history and the dashboard list, including HTTP and console failures.
+
+```text
+Headless Chromium 151.0.7922.34
+Fresh Viewer / first browser visit
+PASS Requests per second
+PASS Monitoring runs
+PASS Unresolved alerts
+PASS Latest maximum PSI
+PASS Webhook delivery attempts
+First history GET 200
+Quota dashboards 200 1
+Quota folders 200 0
+Browser / datasource errors 0
+Temporary team removed
+Temporary account removed
+```
+
+The default admin check also passed on first visit with zero errors.
+The fresh-volume Grafana logs contained zero 403, 404, 409 or 501 status
+entries at verification. No test accounts or teams remained. See the
+[setup instructions](../README.md#optional-prometheus-and-grafana).
+The helper targets the pinned default organization and alpha user-storage
+API. Recheck on Grafana upgrades. Accounts created outside this flow still
+need initialization. A Viewer without team membership may still see the
+list-page team-search 403.
+
+Compose configuration validation passed. A first regression run had one
+loopback webhook timeout. The complete PostgreSQL-enabled rerun reported
+`201 passed, 1 warning in 235.97s (0:03:55)` with unchanged timeouts.
+The warning is the existing Starlette TestClient deprecation.
+
 ## DW-M024 | Published v1.7.0 live verification
 
 The [published release](https://github.com/mahitss/DW-M0-Drift-Watch-/releases/tag/v1.7.0)
@@ -807,6 +873,7 @@ process-local quotas are insufficient for public multi-tenant deployment.
 
 **Level 3 — Local Research Complete.** Published v1.7.0 passed the live
 Compose, PostgreSQL, Prometheus and initialized-account browser checks
-in DW-M024. The Grafana first-visit and quota errors remain open. Production latency
+in DW-M024. DW-M025 verified the subsequent first-visit and quota fixes
+for the documented Compose onboarding flow. Production latency
 guarantees, centralized identity management, off-host recovery and public
 TLS remain outside this certification.
