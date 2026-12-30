@@ -1,0 +1,38 @@
+# Host installation. Compose publishes upstreams on loopback only.
+(headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		-Server
+	}
+}
+
+{$DW_API_DOMAIN} {
+	import headers
+	@public path /health /ready /monitor/run /monitor/upload /monitor/compare /monitor/runs /alerts /models /models/colab-comparison /risk/latest
+	handle @public {
+		reverse_proxy 127.0.0.1:8000 {
+			header_up -Forwarded
+			header_up X-Real-IP {remote_host}
+		}
+	}
+	handle {
+		respond 404
+	}
+}
+
+https://localhost:9443 {
+	bind 127.0.0.1
+	tls internal
+	import headers
+	reverse_proxy 127.0.0.1:9090
+}
+
+https://localhost:9444 {
+	bind 127.0.0.1
+	tls internal
+	import headers
+	reverse_proxy 127.0.0.1:3000
+}
