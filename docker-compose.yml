@@ -66,13 +66,16 @@ services:
     secrets: [grafana_password]
     volumes:
       - grafana_data:/var/lib/grafana
+      - ./ops/grafana/grafana.ini:/etc/grafana/grafana.ini:ro
+      - ./ops/grafana/overrides.yaml:/etc/grafana/overrides.yaml:ro
+      - ./ops/grafana/history.sh:/etc/grafana/history.sh:ro
       - ./ops/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./ops/grafana/dashboards:/var/lib/grafana/dashboards:ro
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:3000/api/health | grep -Eq '\"database\"[[:space:]]*:[[:space:]]*\"ok\"'"]
+      test: ["CMD", "sh", "/etc/grafana/history.sh", "--health"]
       start_period: 15m
       interval: 15s
-      timeout: 10s
+      timeout: 25s
       retries: 8
     depends_on: [prometheus]
   postgres:

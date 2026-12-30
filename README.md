@@ -154,13 +154,32 @@ Prometheus history has no dedicated retention volume in this profile.
 On first startup, Grafana runs database migrations and loads plugins.
 Check `docker compose --profile observability logs --tail=20 grafana`
 for progress. After submitting the [demo comparison](docs/ARCHITECTURE_AND_DEMO.md)
-and allowing two scrapes, open the dashboard for about a minute so a fresh
-Grafana account can save its page history. Then run
-`python scripts/grafana_smoke.py` with the Grafana password in the environment.
-The check reports all observed console errors, including a first-visit
-history 404 if storage is uninitialized. Playwright and headless Chromium
-are optional test tools installed separately. See the
-[restart and rendering evidence](docs/RELEASE_REPORT.md#restart-and-rendering).
+and allowing two scrapes, run `python scripts/grafana_smoke.py` with the
+Grafana password in the environment. The Compose health check initializes
+the local admin's empty page history before readiness, preserving existing
+entries. The mounted secret must match the current admin password on
+container creation. The unified storage overrides file enables native
+usage reporting without enabling quota enforcement.
+
+On an isolated local Compose project, run
+`python scripts/grafana_smoke.py --fresh` to create a temporary Viewer
+and team, initialize history, check all five panels and both quota requests
+on first use, then delete the team and account. Set COMPOSE_PROJECT_NAME
+if you used a custom project name. Install Playwright and its matching
+Chromium shell separately. Keep the admin password out of command arguments.
+
+For other local users in the default organization, initialize history
+before first login. Run the following command with the account login in
+place of USERNAME and pipe its password from a secret manager on stdin
+as one LF-terminated line. The helper only creates missing history.
+
+```sh
+docker compose --profile observability exec -T grafana sh /etc/grafana/history.sh USERNAME
+```
+
+Grafana's dashboard list also queries team search. A Viewer without a
+team can receive HTTP 403 there. Assign an appropriate team if list access
+is needed. See the [first-visit evidence](docs/RELEASE_REPORT.md#dw-m025--grafana-first-visit).
 
 ## Quickstart replay
 
