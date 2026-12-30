@@ -280,3 +280,18 @@ Merged in f3c2836. GitHub Actions passed on main.
   restore and API restart passed. No changes to src or serving artifacts.
 - PostgreSQL-enabled regression reported `196 passed, 1 warning in 377.70s (0:06:17)`.
   The existing Starlette TestClient deprecation remains.
+
+## DW-M021 — APPROVED (8686dcc)
+
+Merged in fee80bb. GitHub Actions passed on main.
+
+## DW-M022 — Live batches and read latency
+
+- [Four PostgreSQL trials and read probe](LOAD_AND_DR_REPORT.md#dw-m022--live-batches-and-read-latency)
+  measured a 28.40% drop in mean trial live POST p95 and 25.80% higher
+  mean live-mix throughput. All four normalized live digests matched.
+- Reused category counts, native pool discovery, timestamps and the
+  partial-batch reference. No change to frozen artifacts or read handlers.
+  Historical read tails did not reproduce. Live-mix health p95 increased.
+- PostgreSQL-enabled regression reported `200 passed, 1 warning in 72.84s (0:01:12)`.
+  Existing Starlette TestClient deprecation remains.

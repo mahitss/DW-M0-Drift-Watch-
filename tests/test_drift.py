@@ -49,6 +49,29 @@ def test_unseen(ref):
     assert chi_square_test(["same"], ["same"]) == (0, 1)
 
 
+@pytest.mark.parametrize("levels", [["a"], ["a", "b"], ["a", "b", "new"]])
+def test_shared_category_table(monkeypatch, levels):
+    from src.drift import detectors
+
+    ref = pd.DataFrame({"c": ["a"] * 300})
+    current = pd.DataFrame({"c": levels * 200 + [None]})
+    a, b = ref.c, current.c.dropna()
+    expected = (chi_square_test(a, b),
+                population_stability_index(a, b, categorical=True),
+                js_divergence(a, b, categorical=True))
+    calls = []
+    original = detectors._counts
+
+    def counted(left, right):
+        calls.append((len(left), len(right)))
+        return original(left, right)
+
+    monkeypatch.setattr(detectors, "_counts", counted)
+    row = evaluate_feature_drift(ref, current, [], ["c"], POLICY)["features"]["c"]
+    assert calls == [(len(a), len(b))]
+    assert ((row["statistic"], row["p_value"]), row["psi"], row["js"]) == expected
+
+
 def test_constant_and_symmetry():
     a, b = np.zeros(400), np.ones(300)
     assert population_stability_index(a, b) > 0

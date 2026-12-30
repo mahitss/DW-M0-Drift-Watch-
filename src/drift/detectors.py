@@ -37,7 +37,10 @@ def _counts(a: ArrayLike, b: ArrayLike) -> np.ndarray:
 
 def chi_square_test(reference: ArrayLike, current: ArrayLike) -> tuple[float, float]:
     """Pearson homogeneity test over the union of categories, including new levels."""
-    counts = _counts(reference, current)
+    return _chi_square(_counts(reference, current))
+
+
+def _chi_square(counts: np.ndarray) -> tuple[float, float]:
     counts = counts[:, counts.sum(axis=0) > 0]
     if counts.shape[1] == 1:
         return 0.0, 1.0
@@ -71,6 +74,10 @@ def population_stability_index(reference: ArrayLike, current: ArrayLike,
     else:
         a = _numeric(reference)
         counts = _hist(a, _numeric(current), a, bins)
+    return _psi(counts, epsilon)
+
+
+def _psi(counts: np.ndarray, epsilon: float) -> float:
     freq = np.maximum(counts / counts.sum(axis=1, keepdims=True), epsilon)
     p, q = freq / freq.sum(axis=1, keepdims=True)
     return float(np.sum((q - p) * np.log(q / p)))
@@ -84,6 +91,10 @@ def js_divergence(reference: ArrayLike, current: ArrayLike, bins: int = 10,
     else:
         a, b = _numeric(reference), _numeric(current)
         counts = _hist(a, b, np.concatenate([a, b]), bins)
+    return _js(counts)
+
+
+def _js(counts: np.ndarray) -> float:
     p, q = counts / counts.sum(axis=1, keepdims=True)
     mid = (p + q) / 2
     value = (rel_entr(p, mid).sum() + rel_entr(q, mid).sum()) / (2 * np.log(2))
@@ -131,8 +142,10 @@ def evaluate_feature_drift(reference_df: pd.DataFrame, current_df: pd.DataFrame,
         if min(len(a), len(b)) < minimum:
             continue
         if cat:
-            stat, p = chi_square_test(a, b)
+            # All categorical diagnostics use exactly the same aligned levels.
             counts = _counts(a, b)
+            stat, p = _chi_square(counts)
+            row.update(psi=_psi(counts, 1e-6), js=_js(counts))
             expected = np.outer(counts.sum(1), counts.sum(0)) / counts.sum()
             row["sparse_expected"] = bool((expected < 5).any())
         else:
@@ -141,8 +154,8 @@ def evaluate_feature_drift(reference_df: pd.DataFrame, current_df: pd.DataFrame,
             row.update(reference_mean=float(a.mean()), reference_std=float(a.std(ddof=1)),
                        current_mean=float(b.mean()), current_std=float(b.std(ddof=1)),
                        wasserstein=wasserstein_distance(a, b))
-        row.update(statistic=stat, p_value=p, psi=population_stability_index(a, b, categorical=cat),
-                   js=js_divergence(a, b, categorical=cat))
+            row.update(psi=population_stability_index(a, b), js=js_divergence(a, b))
+        row.update(statistic=stat, p_value=p)
         tested.append(row)
 
     q, flags = benjamini_hochberg_fdr([r["p_value"] for r in tested], alpha)
