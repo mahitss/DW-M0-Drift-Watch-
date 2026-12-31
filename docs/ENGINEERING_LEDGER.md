@@ -385,3 +385,17 @@ passed on the merge commit.
 - PostgreSQL-enabled regression reported `205 passed, 1 warning in 134.18s (0:02:14)`.
   The existing Starlette TestClient warning remains. Level 3 stands pending
   independent off-host recovery and production load evidence.
+
+**DW-M028 APPROVED** at merge `8999e3c` ([CI](https://github.com/mahitss/DW-M0-Drift-Watch-/actions/runs/52928800645)).
+
+## DW-M029 — Fixed arrivals on real data and independent recovery
+
+- Added `--live` for scheduled labeled UCI batches and a database persistence
+  check. At 4 RPS the client reported 305 HTTP 200 responses out of 480.
+  All four local gates failed. See the [trial results](LOAD_AND_DR_REPORT.md).
+- [Two hosted runner jobs](https://github.com/mahitss/DW-M0-Drift-Watch-/actions/runs/52929642676)
+  verified a synthetic PostgreSQL 16.16 dump across distinct VMs at
+  `6238c76`, including full table hashes, sequences and API reads.
+- PostgreSQL-enabled regression reported `209 passed, 1 warning in 546.43s (0:09:06)`.
+  The existing Starlette TestClient deprecation remains. Model A, Model B
+  and shadow ZIP hashes matched the starting checkout. Level 4 remains open.

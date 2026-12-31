@@ -68,16 +68,23 @@ def evaluate(samples, elapsed, limits):
     return stats
 
 
-async def arrivals(client, rate, seconds, read, ingest, replay):
+def live_payload(streams, index):
+    cycle, stream = divmod(index, len(streams))
+    epoch, offset = divmod(cycle, len(streams[stream]))
+    return dict(streams[stream][offset], stream=f"live{stream}_epoch{epoch}")
+
+
+async def arrivals(client, rate, seconds, read, ingest, replay, streams=None):
     samples = {path: [] for path in SLOS}
     paths = list(samples)
     start = perf_counter()
 
-    async def send(path, due):
+    async def send(path, due, index):
         await asyncio.sleep(max(0, due - perf_counter()))
         try:
             if path == "/monitor/run":
-                response = await client.post(path, headers=ingest, json=replay)
+                payload = live_payload(streams, index) if streams else replay
+                response = await client.post(path, headers=ingest, json=payload)
             else:
                 response = await client.get(path, headers={} if path == "/health" else read)
             code = str(response.status_code)
@@ -89,12 +96,13 @@ async def arrivals(client, rate, seconds, read, ingest, replay):
         samples[path].append(((perf_counter() - due) * 1000, code))
 
     count = rate * seconds
-    await asyncio.gather(*(send(paths[i % len(paths)], start + i / rate)
+    await asyncio.gather(*(send(paths[i % len(paths)], start + i / rate, i // len(paths))
                            for i in range(count)))
     elapsed = max(seconds, perf_counter() - start)
     report = {path: evaluate(rows, elapsed, SLOS[path]) for path, rows in samples.items()}
     passed = all(row["pass"] for row in report.values())
-    print(json.dumps(dict(offered_rps=rate, seconds=seconds, completed_rps=round(count/elapsed, 3),
+    print(json.dumps(dict(workload="live" if streams else "replay",
+                          offered_rps=rate, seconds=seconds, completed_rps=round(count/elapsed, 3),
                           limits=SLOS, results=report, passed=passed)), flush=True)
     return passed
 
@@ -143,7 +151,7 @@ async def run(port, spans, payloads, probe=False, rate=None, seconds=120):
 
         await phase("warmup", 1, [[replay]] * 4)
         if rate:
-            return await arrivals(client, rate, seconds, read, ingest, replay)
+            return await arrivals(client, rate, seconds, read, ingest, replay, payloads)
         if probe:
             # Hold database contents fixed. Pause outside each request timer.
             for pause in (0, .3, .3, 0):
@@ -152,6 +160,21 @@ async def run(port, spans, payloads, probe=False, rate=None, seconds=120):
         await phase("reads", 40, None)
         await phase("replay", 40, [[replay] * 40] * 4)
         await phase("live", 20, payloads)
+
+
+def verify_live(url, expected):
+    with psycopg.connect(url) as conn:
+        counts = conn.execute("""
+            SELECT count(DISTINCT r.id), count(DISTINCT r.source),
+                   count(DISTINCT a.id), count(f.name)
+            FROM monitoring_runs r LEFT JOIN alerts a ON a.run_id=r.id
+            LEFT JOIN feature_drift_results f ON f.run_id=r.id
+            WHERE r.source LIKE 'batch:live%'
+        """).fetchone()
+    print("live runs, streams, alerts, features", counts)
+    epochs, tail = divmod(expected, 80)
+    if counts != (expected, epochs * 4 + min(tail, 4), expected, expected * 7):
+        raise RuntimeError("Incomplete live persistence")
 
 
 def verify(url):
@@ -173,9 +196,12 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--rps", type=int, help="Constant total arrivals/s across four routes")
     parser.add_argument("--seconds", type=int, default=120)
+    parser.add_argument("--live", action="store_true", help="Use real 200-row batches with --rps")
     mode.add_argument("--read-probe", action="store_true",
                         help="Compare paced and unpaced reads on an unchanged database")
     args = parser.parse_args()
+    if args.live and args.rps is None:
+        parser.error("--live requires --rps")
     if args.rps is not None and not (args.rps > 0 and 4 <= args.rps * args.seconds <= 10000):
         parser.error("Schedule 4 to 10000 requests at a positive rate")
     for name in list(os.environ):
@@ -189,8 +215,10 @@ if __name__ == "__main__":
         with api() as (client, port):
             spans = Spans()
             logging.getLogger("driftwatch.http").addHandler(spans)
-            payloads = None if args.read_probe or args.rps else batches()
+            payloads = batches() if args.live or not (args.read_probe or args.rps) else None
             passed = asyncio.run(run(port, spans, payloads, args.read_probe, args.rps, args.seconds))
+        if args.live:
+            verify_live(url, args.rps * args.seconds // 4)
         if args.rps and not passed:
             sys.exit(1)
         if not args.read_probe and not args.rps:
