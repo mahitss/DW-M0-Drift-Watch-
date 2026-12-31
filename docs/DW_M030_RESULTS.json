@@ -1,0 +1,793 @@
+[
+  {
+    "pid": 33772,
+    "peak": 2,
+    "drain_ms": 86.581,
+    "completed_rps": 3.994,
+    "routes": {
+      "/health": {
+        "requests": 60,
+        "rps": 0.999,
+        "statuses": {
+          "200": 60
+        },
+        "error_pct": 0.0,
+        "p50_ms": 39.612,
+        "p95_ms": 80.548,
+        "p99_ms": 171.742,
+        "pass": true,
+        "pre_send_p95": 13.481,
+        "lag_p95": 22.295,
+        "half_p95": [
+          100.762,
+          72.256
+        ]
+      },
+      "/metrics": {
+        "requests": 60,
+        "rps": 0.999,
+        "statuses": {
+          "200": 60
+        },
+        "error_pct": 0.0,
+        "p50_ms": 43.643,
+        "p95_ms": 78.45,
+        "p99_ms": 296.628,
+        "pass": true,
+        "pre_send_p95": 7.782,
+        "lag_p95": 16.763,
+        "half_p95": [
+          101.461,
+          77.318
+        ]
+      },
+      "/monitor/runs?limit=10": {
+        "requests": 60,
+        "rps": 0.999,
+        "statuses": {
+          "200": 60
+        },
+        "error_pct": 0.0,
+        "p50_ms": 48.828,
+        "p95_ms": 137.077,
+        "p99_ms": 388.114,
+        "pass": true,
+        "pre_send_p95": 8.13,
+        "lag_p95": 22.489,
+        "half_p95": [
+          138.941,
+          88.333
+        ]
+      },
+      "/monitor/run": {
+        "requests": 60,
+        "rps": 0.999,
+        "statuses": {
+          "200": 60
+        },
+        "error_pct": 0.0,
+        "p50_ms": 311.162,
+        "p95_ms": 500.993,
+        "p99_ms": 634.479,
+        "pass": true,
+        "pre_send_p95": 11.141,
+        "lag_p95": 22.619,
+        "half_p95": [
+          584.732,
+          442.594
+        ]
+      }
+    },
+    "mode": "isolated",
+    "server_pid": 2576,
+    "rate": 4.0,
+    "seconds": 60,
+    "stages": {
+      "checkout": [
+        3.22,
+        21.635,
+        47.189
+      ],
+      "lock_wait": [
+        0.002,
+        0.003,
+        0.527
+      ],
+      "evaluation": [
+        232.917,
+        331.889,
+        390.921
+      ],
+      "lock_held": [
+        278.143,
+        457.631,
+        608.644
+      ]
+    },
+    "utilization": 0.2894,
+    "persisted": {
+      "runs": 60,
+      "streams": 4,
+      "alerts": 60,
+      "features": 420
+    }
+  },
+  {
+    "pid": 9928,
+    "peak": 2,
+    "drain_ms": 41.156,
+    "completed_rps": 3.997,
+    "routes": {
+      "/health": {
+        "requests": 60,
+        "rps": 0.999,
+        "statuses": {
+          "200": 60
+        },
+        "error_pct": 0.0,
+        "p50_ms": 32.959,
+        "p95_ms": 92.934,
+        "p99_ms": 175.383,
+        "pass": true,
+        "pre_send_p95": 34.368,
+        "lag_p95": 31.434,
+        "half_p95": [
+          98.412,
+          75.425
+        ]
+      },
+      "/metrics": {
+        "requests": 60,
+        "rps": 0.999,
+        "statuses": {
+          "200": 60
+        },
+        "error_pct": 0.0,
+        "p50_ms": 43.702,
+        "p95_ms": 60.797,
+        "p99_ms": 88.515,
+        "pass": true,
+        "pre_send_p95": 8.218,
+        "lag_p95": 25.02,
+        "half_p95": [
+          84.713,
+          60.519
+        ]
+      },
+      "/monitor/runs?limit=10": {
+        "requests": 60,
+        "rps": 0.999,
+        "statuses": {
+          "200": 60
+        },
+        "error_pct": 0.0,
+        "p50_ms": 45.667,
+        "p95_ms": 70.31,
+        "p99_ms": 91.282,
+        "pass": true,
+        "pre_send_p95": 9.102,
+        "lag_p95": 23.926,
+        "half_p95": [
+          75.012,
+          55.459
+        ]
+      },
+      "/monitor/run": {
+        "requests": 60,
+        "rps": 0.999,
+        "statuses": {
+          "200": 60
+        },
+        "error_pct": 0.0,
+        "p50_ms": 246.252,
+        "p95_ms": 371.282,
+        "p99_ms": 473.885,
+        "pass": true,
+        "pre_send_p95": 7.892,
+        "lag_p95": 26.197,
+        "half_p95": [
+          371.282,
+          401.776
+        ]
+      }
+    },
+    "mode": "shared",
+    "server_pid": 9928,
+    "rate": 4.0,
+    "seconds": 60,
+    "stages": {
+      "checkout": [
+        2.812,
+        6.204,
+        10.184
+      ],
+      "lock_wait": [
+        0.001,
+        0.002,
+        0.004
+      ],
+      "evaluation": [
+        170.346,
+        266.965,
+        371.27
+      ],
+      "lock_held": [
+        208.947,
+        322.353,
+        434.955
+      ]
+    },
+    "utilization": 0.2199,
+    "persisted": {
+      "runs": 60,
+      "streams": 4,
+      "alerts": 60,
+      "features": 420
+    }
+  },
+  {
+    "pid": 26956,
+    "peak": 2,
+    "drain_ms": 0,
+    "completed_rps": 4.0,
+    "routes": {
+      "/health": {
+        "requests": 60,
+        "rps": 1.0,
+        "statuses": {
+          "200": 60
+        },
+        "error_pct": 0.0,
+        "p50_ms": 16.572,
+        "p95_ms": 40.043,
+        "p99_ms": 82.223,
+        "pass": true,
+        "pre_send_p95": 13.015,
+        "lag_p95": 18.308,
+        "half_p95": [
+          40.043,
+          43.779
+        ]
+      },
+      "/metrics": {
+        "requests": 60,
+        "rps": 1.0,
+        "statuses": {
+          "200": 60
+        },
+        "error_pct": 0.0,
+        "p50_ms": 34.485,
+        "p95_ms": 49.397,
+        "p99_ms": 65.039,
+        "pass": true,
+        "pre_send_p95": 6.517,
+        "lag_p95": 17.867,
+        "half_p95": [
+          58.832,
+          46.377
+        ]
+      },
+      "/monitor/runs?limit=10": {
+        "requests": 60,
+        "rps": 1.0,
+        "statuses": {
+          "200": 60
+        },
+        "error_pct": 0.0,
+        "p50_ms": 33.667,
+        "p95_ms": 52.258,
+        "p99_ms": 90.659,
+        "pass": true,
+        "pre_send_p95": 7.062,
+        "lag_p95": 18.156,
+        "half_p95": [
+          61.311,
+          47.075
+        ]
+      },
+      "/monitor/run": {
+        "requests": 60,
+        "rps": 1.0,
+        "statuses": {
+          "200": 60
+        },
+        "error_pct": 0.0,
+        "p50_ms": 193.965,
+        "p95_ms": 285.243,
+        "p99_ms": 380.55,
+        "pass": true,
+        "pre_send_p95": 7.447,
+        "lag_p95": 16.901,
+        "half_p95": [
+          287.658,
+          278.512
+        ]
+      }
+    },
+    "mode": "isolated",
+    "server_pid": 30964,
+    "rate": 4.0,
+    "seconds": 60,
+    "stages": {
+      "checkout": [
+        2.677,
+        5.254,
+        20.992
+      ],
+      "lock_wait": [
+        0.001,
+        0.002,
+        0.006
+      ],
+      "evaluation": [
+        142.449,
+        214.322,
+        302.216
+      ],
+      "lock_held": [
+        169.9,
+        250.665,
+        344.832
+      ]
+    },
+    "utilization": 0.18,
+    "persisted": {
+      "runs": 60,
+      "streams": 4,
+      "alerts": 60,
+      "features": 420
+    }
+  },
+  {
+    "pid": 14016,
+    "peak": 3,
+    "drain_ms": 235.034,
+    "completed_rps": 7.984,
+    "routes": {
+      "/health": {
+        "requests": 240,
+        "rps": 1.996,
+        "statuses": {
+          "200": 240
+        },
+        "error_pct": 0.0,
+        "p50_ms": 36.63,
+        "p95_ms": 68.873,
+        "p99_ms": 79.738,
+        "pass": true,
+        "pre_send_p95": 12.119,
+        "lag_p95": 17.923,
+        "half_p95": [
+          65.874,
+          72.407
+        ]
+      },
+      "/metrics": {
+        "requests": 240,
+        "rps": 1.996,
+        "statuses": {
+          "200": 240
+        },
+        "error_pct": 0.0,
+        "p50_ms": 33.742,
+        "p95_ms": 81.874,
+        "p99_ms": 112.646,
+        "pass": true,
+        "pre_send_p95": 6.386,
+        "lag_p95": 19.519,
+        "half_p95": [
+          82.107,
+          66.334
+        ]
+      },
+      "/monitor/runs?limit=10": {
+        "requests": 240,
+        "rps": 1.996,
+        "statuses": {
+          "200": 240
+        },
+        "error_pct": 0.0,
+        "p50_ms": 40.499,
+        "p95_ms": 59.088,
+        "p99_ms": 94.319,
+        "pass": true,
+        "pre_send_p95": 7.068,
+        "lag_p95": 17.518,
+        "half_p95": [
+          59.088,
+          57.319
+        ]
+      },
+      "/monitor/run": {
+        "requests": 240,
+        "rps": 1.996,
+        "statuses": {
+          "200": 240
+        },
+        "error_pct": 0.0,
+        "p50_ms": 213.132,
+        "p95_ms": 354.454,
+        "p99_ms": 398.817,
+        "pass": true,
+        "pre_send_p95": 6.736,
+        "lag_p95": 20.192,
+        "half_p95": [
+          349.863,
+          359.6
+        ]
+      }
+    },
+    "mode": "isolated",
+    "server_pid": 10084,
+    "rate": 8.0,
+    "seconds": 120,
+    "stages": {
+      "checkout": [
+        2.8,
+        8.109,
+        29.827
+      ],
+      "lock_wait": [
+        0.001,
+        0.002,
+        0.003
+      ],
+      "evaluation": [
+        150.63,
+        271.429,
+        287.027
+      ],
+      "lock_held": [
+        192.055,
+        320.721,
+        371.082
+      ]
+    },
+    "utilization": 0.4136,
+    "persisted": {
+      "runs": 240,
+      "streams": 12,
+      "alerts": 240,
+      "features": 1680
+    }
+  },
+  {
+    "pid": 28016,
+    "peak": 5,
+    "drain_ms": 128.935,
+    "completed_rps": 11.974,
+    "routes": {
+      "/health": {
+        "requests": 180,
+        "rps": 2.994,
+        "statuses": {
+          "200": 180
+        },
+        "error_pct": 0.0,
+        "p50_ms": 34.657,
+        "p95_ms": 72.946,
+        "p99_ms": 101.182,
+        "pass": true,
+        "pre_send_p95": 9.782,
+        "lag_p95": 17.733,
+        "half_p95": [
+          73.388,
+          67.249
+        ]
+      },
+      "/metrics": {
+        "requests": 180,
+        "rps": 2.994,
+        "statuses": {
+          "200": 180
+        },
+        "error_pct": 0.0,
+        "p50_ms": 50.547,
+        "p95_ms": 122.909,
+        "p99_ms": 218.412,
+        "pass": true,
+        "pre_send_p95": 8.562,
+        "lag_p95": 18.009,
+        "half_p95": [
+          147.555,
+          112.901
+        ]
+      },
+      "/monitor/runs?limit=10": {
+        "requests": 180,
+        "rps": 2.994,
+        "statuses": {
+          "200": 180
+        },
+        "error_pct": 0.0,
+        "p50_ms": 41.907,
+        "p95_ms": 142.077,
+        "p99_ms": 209.037,
+        "pass": true,
+        "pre_send_p95": 11.798,
+        "lag_p95": 19.232,
+        "half_p95": [
+          171.369,
+          99.27
+        ]
+      },
+      "/monitor/run": {
+        "requests": 180,
+        "rps": 2.994,
+        "statuses": {
+          "200": 180
+        },
+        "error_pct": 0.0,
+        "p50_ms": 253.74,
+        "p95_ms": 763.434,
+        "p99_ms": 1079.372,
+        "pass": true,
+        "pre_send_p95": 9.895,
+        "lag_p95": 18.335,
+        "half_p95": [
+          958.645,
+          444.342
+        ]
+      }
+    },
+    "mode": "isolated",
+    "server_pid": 7192,
+    "rate": 12.0,
+    "seconds": 60,
+    "stages": {
+      "checkout": [
+        3.215,
+        17.717,
+        38.575
+      ],
+      "lock_wait": [
+        0.001,
+        391.728,
+        694.437
+      ],
+      "evaluation": [
+        175.519,
+        337.423,
+        409.274
+      ],
+      "lock_held": [
+        212.504,
+        413.288,
+        517.242
+      ]
+    },
+    "utilization": 0.71,
+    "persisted": {
+      "runs": 180,
+      "streams": 12,
+      "alerts": 180,
+      "features": 1260
+    }
+  },
+  {
+    "pid": 15072,
+    "peak": 4,
+    "drain_ms": 223.915,
+    "completed_rps": 7.985,
+    "routes": {
+      "/health": {
+        "requests": 240,
+        "rps": 1.996,
+        "statuses": {
+          "200": 240
+        },
+        "error_pct": 0.0,
+        "p50_ms": 37.153,
+        "p95_ms": 67.809,
+        "p99_ms": 95.149,
+        "pass": true,
+        "pre_send_p95": 10.706,
+        "lag_p95": 19.779,
+        "half_p95": [
+          78.637,
+          63.75
+        ]
+      },
+      "/metrics": {
+        "requests": 240,
+        "rps": 1.996,
+        "statuses": {
+          "200": 240
+        },
+        "error_pct": 0.0,
+        "p50_ms": 35.812,
+        "p95_ms": 78.534,
+        "p99_ms": 123.068,
+        "pass": true,
+        "pre_send_p95": 7.981,
+        "lag_p95": 19.12,
+        "half_p95": [
+          101.313,
+          61.737
+        ]
+      },
+      "/monitor/runs?limit=10": {
+        "requests": 240,
+        "rps": 1.996,
+        "statuses": {
+          "200": 240
+        },
+        "error_pct": 0.0,
+        "p50_ms": 39.288,
+        "p95_ms": 65.853,
+        "p99_ms": 145.764,
+        "pass": true,
+        "pre_send_p95": 8.039,
+        "lag_p95": 21.83,
+        "half_p95": [
+          66.384,
+          61.208
+        ]
+      },
+      "/monitor/run": {
+        "requests": 240,
+        "rps": 1.996,
+        "statuses": {
+          "200": 240
+        },
+        "error_pct": 0.0,
+        "p50_ms": 220.05,
+        "p95_ms": 442.581,
+        "p99_ms": 698.714,
+        "pass": true,
+        "pre_send_p95": 7.25,
+        "lag_p95": 16.367,
+        "half_p95": [
+          606.077,
+          330.929
+        ]
+      }
+    },
+    "mode": "isolated",
+    "server_pid": 29800,
+    "rate": 8.0,
+    "seconds": 120,
+    "stages": {
+      "checkout": [
+        2.78,
+        10.292,
+        27.574
+      ],
+      "lock_wait": [
+        0.001,
+        0.002,
+        197.051
+      ],
+      "evaluation": [
+        153.564,
+        265.223,
+        326.393
+      ],
+      "lock_held": [
+        197.832,
+        368.709,
+        635.703
+      ]
+    },
+    "utilization": 0.4425,
+    "persisted": {
+      "runs": 240,
+      "streams": 12,
+      "alerts": 240,
+      "features": 1680
+    }
+  },
+  {
+    "pid": 20908,
+    "peak": 24,
+    "drain_ms": 3629.01,
+    "completed_rps": 18.336,
+    "routes": {
+      "/health": {
+        "requests": 200,
+        "rps": 4.584,
+        "statuses": {
+          "200": 200
+        },
+        "error_pct": 0.0,
+        "p50_ms": 29.627,
+        "p95_ms": 64.328,
+        "p99_ms": 154.316,
+        "pass": true,
+        "pre_send_p95": 15.884,
+        "lag_p95": 14.381,
+        "half_p95": [
+          59.677,
+          67.496
+        ]
+      },
+      "/metrics": {
+        "requests": 200,
+        "rps": 4.584,
+        "statuses": {
+          "200": 200
+        },
+        "error_pct": 0.0,
+        "p50_ms": 45.88,
+        "p95_ms": 109.165,
+        "p99_ms": 161.283,
+        "pass": true,
+        "pre_send_p95": 12.579,
+        "lag_p95": 14.438,
+        "half_p95": [
+          71.437,
+          112.305
+        ]
+      },
+      "/monitor/runs?limit=10": {
+        "requests": 200,
+        "rps": 4.584,
+        "statuses": {
+          "200": 200
+        },
+        "error_pct": 0.0,
+        "p50_ms": 55.307,
+        "p95_ms": 106.009,
+        "p99_ms": 159.292,
+        "pass": true,
+        "pre_send_p95": 14.581,
+        "lag_p95": 12.449,
+        "half_p95": [
+          87.641,
+          124.971
+        ]
+      },
+      "/monitor/run": {
+        "requests": 200,
+        "rps": 4.584,
+        "statuses": {
+          "200": 200
+        },
+        "error_pct": 0.0,
+        "p50_ms": 1175.076,
+        "p95_ms": 4275.438,
+        "p99_ms": 4360.156,
+        "pass": false,
+        "pre_send_p95": 13.53,
+        "lag_p95": 13.925,
+        "half_p95": [
+          1077.291,
+          4318.11
+        ]
+      }
+    },
+    "mode": "isolated",
+    "server_pid": 27672,
+    "rate": 20.0,
+    "seconds": 40,
+    "stages": {
+      "checkout": [
+        3.525,
+        16.786,
+        34.891
+      ],
+      "lock_wait": [
+        915.042,
+        3993.062,
+        4122.549
+      ],
+      "evaluation": [
+        160.379,
+        283.59,
+        364.261
+      ],
+      "lock_held": [
+        195.666,
+        328.198,
+        418.741
+      ]
+    },
+    "utilization": 1.0813,
+    "persisted": {
+      "runs": 200,
+      "streams": 12,
+      "alerts": 200,
+      "features": 1400
+    }
+  }
+]

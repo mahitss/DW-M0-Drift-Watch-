@@ -493,3 +493,96 @@ exited 1 on the persistence check. At 30 samples the p99 is the maximum.
 | GET /metrics | 942.327 | 11789.785 | 13615.417 |
 | GET /monitor/runs?limit=10 | 1592.355 | 13600.188 | 16092.616 |
 | POST /monitor/run | 8746.319 | 27015.497 | 29215.461 |
+
+## DW-M030 | Separating generator delay from writer contention
+
+Run one trial at a time from the repository root. For example:
+
+```sh
+python -m scripts.benchmark_queue shared --rps 4 --seconds 60
+python -m scripts.benchmark_queue isolated --rps 4 --seconds 60
+```
+
+Each invocation creates a fresh PostgreSQL 16.16 container and one API
+process. In shared mode the client runs on a different thread in the same
+interpreter. Isolated mode moves the same HTTPX generator and event loop to
+a child process. The parent passes batches to the child through stdin.
+Both modes share host CPU, memory and loopback networking. API instrumentation
+wraps the actual lock, monitor evaluation and pool checkout for the trial.
+Serving code, persistence and statistical calculations are unchanged.
+
+The generator pre-encodes 200-row bodies, warms one connection and schedules
+the DW-M029 route mix at absolute deadlines. Four live warmup writes use
+separate streams and are excluded. The first 80 measured batches are unique.
+Later cycles use fresh stream IDs. The 600/minute benchmark ingest limit
+is higher than the application default of 30/minute. With one client IP and
+25% writes, the default allows at most 2 mixed RPS in steady state.
+
+The route gates use the original DW-M028 thresholds on scheduled latency,
+including errors. Generator lag ends at coroutine dispatch. Pre-send time
+ends at HTTPX's first HTTP/1.1 header-send event and includes connection
+acquisition and setup. Server checkout measures SQLAlchemy pool acquisition
+across all routes. Lock hold includes evaluation, database work and commit.
+Lock demand is summed hold time divided by scheduled duration, including
+work draining after the window. It can exceed 100%. Percentiles are nearest
+ranks and cannot be added or subtracted to reconstruct one request.
+
+### Same-host isolation control
+
+Three sequential 60-second trials at 4 mixed RPS returned 240/240 HTTP
+200 each. Every trial persisted 60 runs, 60 alerts and 420 feature records.
+All four route gates passed. Values below are milliseconds.
+
+| Mode | API / driver PID | POST dispatch lag p95 | POST pre-send p95 | POST p95 / p99 | Lock wait p95 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Isolated pilot | 2576 / 33772 | 22.619 | 11.141 | 500.993 / 634.479 | 0.003 |
+| Shared | 9928 / 9928 | 26.197 | 7.892 | 371.282 / 473.885 | 0.002 |
+| Isolated repeat | 30964 / 26956 | 16.901 | 7.447 | 285.243 / 380.550 | 0.002 |
+
+The pilot used a thread-local context wrapper before the timing wrapper
+was simplified. Shared dispatch lag exceeded both isolated observations,
+but shared POST p95 fell between them. Neither mode reproduced DW-M029's
+collapse at this rate. Changes since that trial include pre-encoding and
+live warmup. Host conditions were not held constant across missions.
+These data cannot attribute the previous timeouts to the GIL.
+
+### Isolated rate sweep
+
+After the controls, run isolated mode with (RPS, seconds) in this order:
+(8, 120), (12, 60), (8, 120), (20, 40). The final run intentionally probes
+overload. [Machine-readable results](DW_M030_RESULTS.json) contain all
+seven trials in execution order. Each stage array lists p50, p95 and p99
+in ms. The persisted totals exclude warmup. All seven trials combined
+returned 4,160 HTTP 200 responses, including 1,040 labeled runs with
+available risk, 1,040 alerts and 7,280 feature rows. No timeouts or 429s.
+
+| Offered mixed RPS | Seconds | Completed RPS | Peak in flight | Drain ms | Writes | POST p50 / p95 / p99 ms | Gate |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 8 A | 120 | 7.984 | 3 | 235.034 | 240 | 213.132 / 354.454 / 398.817 | PASS |
+| 12 | 60 | 11.974 | 5 | 128.935 | 180 | 253.740 / 763.434 / 1079.372 | PASS |
+| 8 B | 120 | 7.985 | 4 | 223.915 | 240 | 220.050 / 442.581 / 698.714 | PASS |
+| 20 | 40 | 18.336 | 24 | 3629.010 | 200 | 1175.076 / 4275.438 / 4360.156 | FAIL |
+
+| Mixed RPS | POST lag p95 ms | Checkout p95 ms | Lock wait p95 ms | Evaluation p95 ms | Lock held p95 ms | Lock demand |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 A | 20.192 | 8.109 | 0.002 | 271.429 | 320.721 | 41.36% |
+| 12 | 18.335 | 17.717 | 391.728 | 337.423 | 413.288 | 71.00% |
+| 8 B | 16.367 | 10.292 | 0.002 | 265.223 | 368.709 | 44.25% |
+| 20 | 13.925 | 16.786 | 3993.062 | 283.590 | 328.198 | 108.13% |
+
+**Repeatable local operating point: 8 mixed RPS** (six reads and two
+200-row writes/s). Both 120-second trials met every SLO with less than
+one write interval of drain. Across A and B the worse p95 / p99 in ms
+was 68.873 / 95.149 for health, 81.874 / 123.068 for metrics and
+65.853 / 145.764 for history. Twelve RPS passed once with materially
+more lock contention. No precise maximum or long-duration SLA was measured.
+
+At 20 RPS the arrival interval between writes was 200 ms. The serialized
+critical section demanded about 216 ms per write on average. POST p95
+rose from 1077.291 to 4318.110 ms between halves. Dispatch lag stayed
+small and POST pre-send p95 was 13.530 ms. Writer wait dominated the
+tail while all read gates passed. The measured queue forms at the global
+writer around stream history, evaluation and commit. Preserve ordering
+and atomicity in any future optimization. Do not raise the deployed
+ingest cap on this evidence alone. Verify an independent load host and
+longer soaks with representative streams before setting production limits.
