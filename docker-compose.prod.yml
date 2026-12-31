@@ -1,0 +1,96 @@
+name: driftwatch-prod
+
+x-runtime: &runtime
+  restart: unless-stopped
+  cpus: 1.0
+  mem_limit: 1g
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  postgres:
+    <<: *runtime
+    profiles: !reset []
+    image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    ports: !reset []
+    networks: [database]
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a random hex password}
+    stop_grace_period: 60s
+
+  api:
+    <<: *runtime
+    image: driftwatch:staging
+    cpus: 2.0
+    mem_limit: 3g
+    ports: !reset []
+    networks: [edge, database, monitoring]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://driftwatch:${POSTGRES_PASSWORD:?Set a random hex password}@postgres:5432/driftwatch
+      DRIFTWATCH_API_KEY: ${DRIFTWATCH_API_KEY:?Set admin key}
+      DRIFTWATCH_READ_API_KEY: ${DRIFTWATCH_READ_API_KEY:?Set read key}
+      DRIFTWATCH_INGEST_API_KEY: ${DRIFTWATCH_INGEST_API_KEY:?Set ingest key}
+      DRIFTWATCH_WEBHOOK_SECRET: ${DRIFTWATCH_WEBHOOK_SECRET:?Set signing secret}
+      DRIFTWATCH_WEBHOOK_RETRY_WORKER: "true"
+      DRIFTWATCH_ALLOW_INSECURE_WEBHOOK: "false"
+      OMP_NUM_THREADS: "1"
+    volumes:
+      - ./artifacts:/app/artifacts:ro
+      - ./data:/app/data:ro
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/ready', timeout=4).close()"]
+      start_period: 2m
+
+  dashboard:
+    <<: *runtime
+    image: driftwatch:staging
+    profiles: [dashboard]
+    ports: !reset []
+    networks: [monitoring]
+
+  prometheus:
+    <<: *runtime
+    ports: !reset []
+    networks: [monitoring]
+    volumes:
+      - prometheus_data:/prometheus
+
+  grafana:
+    <<: *runtime
+    ports: !reset []
+    networks: [monitoring]
+    environment:
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+
+  caddy:
+    <<: *runtime
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    networks: [edge]
+    ports: ["80:80", "443:443", "443:443/udp"]
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      DW_API_DOMAIN: ${DW_API_DOMAIN:?Set a public hostname}
+      DW_API_UPSTREAM: api:8000
+    volumes:
+      - ./ops/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+networks:
+  edge: {}
+  database:
+    internal: true
+  monitoring:
+    internal: true
+
+volumes:
+  prometheus_data:
+  caddy_data:
+  caddy_config:

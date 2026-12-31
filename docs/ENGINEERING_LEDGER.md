@@ -413,3 +413,23 @@ passed on the merge commit.
 - PostgreSQL-enabled regression reported `216 passed, 1 warning in 81.31s (0:01:21)`.
   The existing Starlette TestClient deprecation remains. No serving code
   or frozen models changed. Keep Level 3 pending production evidence.
+
+## DW-M029 — Production Compose and staging (v1.8.0-rc1 preparation)
+
+This assignment reuses the earlier recovery mission number. DW-M028
+remains APPROVED at `8999e3c`. Staging work started from `78c637e`.
+
+- Added the [production override](../docker-compose.prod.yml) and
+  [staging checklist](STAGING_CHECKLIST.md). Only Caddy publishes ports.
+  PostgreSQL 16.16 is mandatory, the API retry worker is enabled and
+  observability remains optional. Admin, read, ingest and signing secrets
+  are required by the override.
+- Compose v5.7.0 config validation exited 0 with and without observability.
+  Local CI topology assertions passed. Missing admin key exited 1.
+  Caddy reported `Valid configuration`. Five Bash blocks passed syntax checks.
+- PostgreSQL-enabled regression reported `216 passed, 1 warning in 419.53s (0:06:59)`.
+  The existing Starlette TestClient warning remains. Frozen SHA-256 values
+  and historical tag references matched. No package or tag changes.
+- Public issuance, a full staging deployment, scheduled off-host transfers
+  and hosted CI remain unverified for this branch. Review the bootstrap
+  database role and complete the go-live checks before public exposure.
