@@ -465,3 +465,19 @@ remains APPROVED at `8999e3c`. Staging work started from `78c637e`.
   preserved the CA and database state. Public ACME remains unverified.
 - Tagged regression reported `216 passed, 1 warning in 153.25s (0:02:33)`.
   Frozen hashes matched. Temporary deployment resources were removed.
+
+**DW-M031 APPROVED** at `399ac24` ([CI](https://github.com/mahitss/DW-M0-Drift-Watch-/actions/runs/53009471655)).
+
+## DW-M032 — Public-path and signed retry checks (partial)
+
+- Temporary public DNS and TLS 1.3 reached a health-only probe. Caddy
+  2.11.9 issued a local origin certificate. The public edge used Google
+  Trust Services. Dedicated staging DNS and public Caddy ACME issuance
+  remain open. See the [release evidence](RELEASE_REPORT.md).
+- A disposable HTTPS receiver rejected a bad signature (403), validated
+  two matching HMAC-signed CRITICAL deliveries and returned 503 then 204.
+  The PostgreSQL-backed worker retried after 45.641 seconds. The queue
+  ended DELIVERED and manual retry processed zero.
+- Both tunnels closed and the disposable databases, Compose volumes and
+  networks were removed. Frozen Model A, Model B and Colab ZIP SHA-256
+  values matched. Only documentation changed. Level 3 remains in effect.

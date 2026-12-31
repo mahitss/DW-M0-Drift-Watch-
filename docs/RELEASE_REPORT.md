@@ -1,5 +1,65 @@
 # DriftWatch v1.8.0-rc1 | EOS v1.0 Engineering Release Report
 
+## DW-M032 | Public-path checks and remaining staging gate
+
+**Partial, 2026-12-31 UTC.** Starting revision `399ac2483ea17637fef180414e079d95f7403b65`
+differs from the published candidate only in two documents. No dedicated
+staging hostname, domain control or remote deployment was configured.
+Temporary public tunnels were used for synthetic checks. No production
+credentials or real monitoring records were sent.
+
+### Signed webhook and automatic retry
+
+The real FastAPI lifespan and dispatcher ran with a fresh PostgreSQL 16.16
+database. A TestClient submission to `POST /monitor/compare` produced
+one synthetic CRITICAL alert. Outbound HTTPS went over a public Cloudflare
+Quick Tunnel to a disposable receiver on the test host. The receiver
+checked HMAC-SHA256 over the exact request bytes with a one-time secret.
+The dispatcher used its normal DNS checks, address pinning and certificate
+verification. Insecure delivery was disabled. The receiver was under test
+control, so this verifies an external network round trip without testing
+an independent vendor's integration.
+
+| Check | Observed result |
+| --- | --- |
+| Receiver DNS and HTTPS | A and AAAA returned after an initial connection delay. TLS 1.3, Google Trust Services WE1. |
+| Negative control | An invalid signature returned 403 before the real alert. |
+| First attempt | Valid signature, deliberate 503. Queue remained PENDING with `http_503`. |
+| Automatic retry | Worker polling every 15 s, first backoff 30 s. The second valid delivery arrived 45.641 s after the first. |
+| Final state | DELIVERED after two attempts, HTTP 204, no error or next retry. A subsequent manual retry attempted zero deliveries. |
+
+Both accepted requests had the same run ID and body SHA-256
+`014153dff5d7727f804143ae174a2fdd42c4803878faa08a4d94a98fd34aff55`.
+The receiver and tunnel were stopped. This single exercise does not
+establish exactly-once delivery or recovery through a receiver outage.
+
+### Temporary public DNS and Caddy origin
+
+A second ephemeral [Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+exposed only a health probe. The production Compose API, PostgreSQL and
+Caddy services used the DW-M031 image and fresh volumes, with Caddy bound
+only to loopback port 18443. The probe forwarded a fixed GET to the
+origin and returned only status and a correlation ID.
+
+- Public DNS for the temporary hostname resolved to 104.16.230.132,
+  104.16.231.132 and 2606:4700:8392:4005:7539:99c:6810:e684. These are
+  tunnel edge addresses. Do not use them as staging DNS targets.
+- The edge negotiated TLS 1.3 with a trusted Google Trust Services WE1
+  certificate expiring 2027-03-03 23:00:34 UTC. Public health returned
+  200 and the same request ID as the origin (`8d49ed64e527488c887e6f63f7807651`).
+  The probe rejected `/metrics` and `/monitor/runs` with 404.
+- Caddy logged successful **local** issuance for `dw32.localhost`.
+  The probe trusted only that project CA, verified DNS SAN and TLS 1.3,
+  and checked HSTS max-age 31536000. Neither the Caddy admin endpoint
+  nor other application routes were published.
+
+**Public Caddy issuance remains unverified.** Cloudflare terminated public
+TLS. A controlled staging hostname and a reachable ACME validation path
+are still required. Follow the [staging checklist](STAGING_CHECKLIST.md)
+and retain DNS answers, a successful public issuer event from Caddy,
+the independently validated certificate chain, SAN and expiry, and a
+renewal check. Keep Level 3 until the remaining deployment gates pass.
+
 ## DW-M031 | Published candidate on local production Compose
 
 The [GitHub pre-release](https://github.com/mahitss/DW-M0-Drift-Watch-/releases/tag/v1.8.0-rc1)
