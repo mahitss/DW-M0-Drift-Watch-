@@ -370,3 +370,18 @@ passed on the merge commit.
 - Tagged regression suite reported `201 passed, 1 warning in 178.67s (0:02:58)`.
   Frozen hashes matched and the isolated stack was removed.
   See the [release evidence](RELEASE_REPORT.md) for scope and limitations.
+
+**DW-M027 APPROVED** at merge `ca9ae64`. [CI passed](https://github.com/mahitss/DW-M0-Drift-Watch-/actions/runs/52914229049).
+
+## DW-M028 — Local SLO gate, recovery drill and dependency review
+
+- On 2026-12-31 the fixed-arrival replay completed 480/480 requests at
+  4 RPS. All four routes passed the proposed local latency and error budgets.
+- PostgreSQL 16.16 recovered all five tables and both sequences after
+  checksum verification and simulated host rotation. See the
+  [load and recovery evidence](LOAD_AND_DR_REPORT.md).
+- [Security recheck](SECURITY.md) retained B310 and the unpatched Pillow
+  advisory. No suppressions or dependency changes.
+- PostgreSQL-enabled regression reported `205 passed, 1 warning in 134.18s (0:02:14)`.
+  The existing Starlette TestClient warning remains. Level 3 stands pending
+  independent off-host recovery and production load evidence.
