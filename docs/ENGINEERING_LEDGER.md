@@ -357,3 +357,16 @@ passed on the merge commit.
 - Observability Compose validation passed. PostgreSQL 16.16 regression
   reported `201 passed, 1 warning in 192.69s (0:03:12)`. Frozen model
   and shadow ZIP checksums matched. No serving logic changed.
+
+**DW-M026 APPROVED** at `11a4142` (published v1.7.1).
+
+## DW-M027 — Published v1.7.1 verification
+
+- Built the exact tag in a detached checkout. PostgreSQL 16.16 retained
+  both runs and alerts after restart. Prometheus 3.17.0 scraped all five metrics.
+- Chromium passed both CSV workflows and all five Grafana 13.4.1 panels
+  as admin and as separate fresh Viewers before and after restart.
+  History and quota checks returned 200. No browser or datasource errors.
+- Tagged regression suite reported `201 passed, 1 warning in 178.67s (0:02:58)`.
+  Frozen hashes matched and the isolated stack was removed.
+  See the [release evidence](RELEASE_REPORT.md) for scope and limitations.

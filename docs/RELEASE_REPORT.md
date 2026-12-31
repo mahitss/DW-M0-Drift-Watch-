@@ -1,5 +1,44 @@
 # DriftWatch v1.7.1 | EOS v1.0 Engineering Release Report
 
+## DW-M027 | Published v1.7.1 verification
+
+The [published release](https://github.com/mahitss/DW-M0-Drift-Watch-/releases/tag/v1.7.1)
+and successful [CI run](https://github.com/mahitss/DW-M0-Drift-Watch-/actions/runs/52806332631)
+resolve to commit `11a4142453f8853fc16141f6b2bc00526426231d`.
+The remote annotated tag object is `27593be0c5485816084c064a11dc284fe6c0f8b8`.
+The build used a clean detached checkout and fresh Compose volumes with
+the postgres and observability profiles. Both services serving the app used
+local image ID `sha256:c6a7574c0aa6e534074fabd5bcffe56192a7d6059e63e5ba9f2eb77767d1f2f9`.
+Installed package and OpenAPI versions both reported 1.7.1.
+
+| Live check | Observed result |
+| --- | --- |
+| Streamlit and API | Both returned 200. Authenticated Chromium covered six tabs, CSV upload, Markdown and JSON exports, paired CSV comparison, Wasserstein chart and anomaly summary. |
+| PostgreSQL 16.16 | Runs 1 (`custom_csv`) and 2 (`custom_pair`), two alerts for two distinct runs. One-row pages returned 2, 1, then empty. Run 2 reported DRIFT on latency. |
+| Scoped scraping | Missing, ingest and read keys returned 401, 403 and 200 respectively on `/metrics`. |
+| Prometheus 3.17.0 | promtool passed. Target `http://api:8000/metrics` was up. Initial snapshot had 126 requests, 2 runs, 2 active alerts, maximum PSI 12.376338960343299 and 0 webhook attempts. |
+| Shadow bundle | VERIFIED, LightGBM, cuda, shadow only. No GPU training or promotion. |
+| Grafana 13.4.1 | Database OK. Chromium 151.0.7922.34 visited as a fresh Viewer before the admin browser check. Both rendered 5/5 panels with zero browser or datasource errors. First history GET and both quota checks returned 200 with one dashboard and zero folders. |
+
+The five panels cover request rate, monitoring runs, unresolved alerts,
+latest maximum PSI and webhook attempts. The Viewer used the documented
+account and team setup in `scripts/grafana_smoke.py --fresh`.
+
+After restarting PostgreSQL, Grafana and the API, a second fresh Viewer
+passed all five panels and the same history and quota checks with zero
+browser or datasource errors. Grafana retained the admin's `Europe/Oslo`
+preference. No smoke users or teams remained. Grafana logs showed no
+403, 404, 409 or 501 status entries. Database rows, pagination, report,
+readiness, shadow and key checks passed again. Prometheus was up with
+the same run, alert, PSI and webhook values. The process request counter
+reset and read 26 at the second sample.
+
+With PostgreSQL enabled, `pytest -v` on the detached release reported
+`201 passed, 1 warning in 178.67s (0:02:58)`. Starlette deprecated HTTPX
+use in TestClient. SHA-256 checks for both frozen models, the Colab ZIP
+and hour.csv matched before and after. The isolated containers, network,
+volumes, test credentials and temporary checkout were removed.
+
 ## DW-M026 | v1.7.1 patch verification
 
 The [patch notes](GITHUB_RELEASE_v1.7.1.md) cover the DW-M025 Grafana
@@ -882,9 +921,8 @@ process-local quotas are insufficient for public multi-tenant deployment.
 
 ## 10. Final verdict
 
-**Level 3 — Local Research Complete.** Published v1.7.0 passed the live
-Compose, PostgreSQL, Prometheus and initialized-account browser checks
-in DW-M024. DW-M025 verified the subsequent first-visit and quota fixes
-for the documented Compose onboarding flow. Production latency
+**Level 3 — Local Research Complete.** Published v1.7.1 passed the live
+Compose, PostgreSQL, Prometheus and Grafana checks in DW-M027, including
+fresh Viewer visits before and after restart. Production latency
 guarantees, centralized identity management, off-host recovery and public
 TLS remain outside this certification.
