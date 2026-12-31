@@ -409,3 +409,87 @@ the archive digest, table hashes, counts and sequence state. The drill
 removes the host copies and disposable database container. Only the optional
 receipt survives. This simulates rotation on one host. Independent storage,
 backup authenticity, multiple recovery points and site loss remain untested.
+
+## DW-M029 | Independent hosted recovery (2026-12-31)
+
+[Actions run 52929642676](https://github.com/mahitss/DW-M0-Drift-Watch-/actions/runs/52929642676)
+passed both jobs at `6238c764a9a630547d84cd254a6b61bcadd843fb`.
+The [workflow](../.github/workflows/offhost-dr.yml) runs on separate
+GitHub-hosted Linux VMs. The SHA-256 fingerprints of the Linux boot IDs
+began with `f190a7b388e0` and `aa6ff2320f03`. Recovery rejects reuse.
+Both jobs reported PostgreSQL 16.16.
+
+The source created two synthetic CSV comparisons through FastAPI,
+resolved one alert and exercised a loopback webhook receiver. It removed
+its disposable database container before uploading the custom-format
+archive with one-day retention. The second VM downloaded the archive,
+checked it against the source job output on the VM and inside the target
+container, then restored in a single transaction into an empty database.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Archive | `d37b862715cf50603f42f43d91097527c3f8aeffb204505e3485714da1375a7b` |
+| Canonical state | `746107f413654705de9ac6db05af18556cbe958c2a092cf19e1f84743cb58a09` |
+
+Ordered row hashes matched for runs (2), feature results (4), alerts (2),
+registry entries (2) and webhook deliveries (2). One CRITICAL alert was
+resolved and one open. DELIVERED/204 and PENDING/503 each had one attempt.
+Both sequences had maximum ID 2 and returned 3. FastAPI TestClient read
+two runs and two deliveries after restoration.
+
+This verifies recovery across independent VMs through GitHub artifact
+storage. It does not establish physical site separation, an independent
+provider or security domain, immutable retention, production RPO/RTO,
+or model availability. Never upload a production dump to this workflow.
+Once on the default branch, use workflow_dispatch to repeat with fresh
+synthetic data.
+
+### Fixed arrivals with live batches
+
+Run `python scripts/benchmark_live.py --live --rps 4 --seconds 120`.
+Omit `--live` to reproduce the DW-M028 replay workload. Both use the same
+four routes, replay warmup, scheduled-arrival clock and 1% error ceiling.
+Each measured POST in live mode carries 200 labeled hourly UCI observations
+and predictions precomputed with frozen Model A. Preparation is outside
+the timer. The requests exercise live monitoring, not external data capture
+or forecasting accuracy. The first 80 scheduled writes round-robin across
+four chronological streams of 20 non-overlapping batches. Later writes
+reuse observations under fresh stream IDs. No response gates the next arrival.
+
+**4 RPS failed.** PostgreSQL 16.16, 480 scheduled, 305 HTTP 200,
+175 client timeouts (36.4583%). The harness reported 1.34 completions/s
+including errors and drain time. Each row covers 120 scheduled requests.
+
+| Route | p50 ms | p95 ms | p99 ms | Error % | HTTP 200 | Gate |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| GET /health | 143823.492 | 227677.647 | 228946.663 | 35.83333 | 77 | FAIL |
+| GET /metrics | 144109.667 | 228009.290 | 229600.727 | 36.66667 | 76 | FAIL |
+| GET /monitor/runs?limit=10 | 145629.611 | 227824.291 | 229450.547 | 35.83333 | 77 | FAIL |
+| POST /monitor/run | 154728.184 | 260863.320 | 275765.903 | 37.5 | 75 | FAIL |
+
+HTTPX recorded 166 pool timeouts, eight connect timeouts and one POST read
+timeout. The database check failed closed with 76 live runs across four
+streams, 76 alerts and 532 feature results, against 120, eight, 120 and
+840 expected. One more write committed than was acknowledged. Reconcile
+uncertain writes before retrying. No HTTP 500 was observed.
+
+The client and API shared a Windows host and Python process. These totals
+include client queueing, scheduler stalls and drain. A client pool timeout
+does not identify a PostgreSQL pool bottleneck. Do not infer a server-only
+latency regression from comparison with the earlier scenario run. Repeat
+with a dedicated load generator and instrument client dispatch lag and server
+resource use before setting a production admission limit.
+
+**Lower-rate control also failed.** With `--live --rps 1 --seconds 120`
+the client completed 0.991 requests/s including failures. Each route
+returned 29 HTTP 200 responses and one HTTPX ReadError (3.33333%).
+All four gates failed. The database contained 29 of 30 scheduled runs,
+four streams, 29 alerts and 203 of 210 expected feature rows. Both trials
+exited 1 on the persistence check. At 30 samples the p99 is the maximum.
+
+| Route | p50 ms | p95 ms | p99 ms |
+| --- | ---: | ---: | ---: |
+| GET /health | 1326.973 | 12085.571 | 15192.344 |
+| GET /metrics | 942.327 | 11789.785 | 13615.417 |
+| GET /monitor/runs?limit=10 | 1592.355 | 13600.188 | 16092.616 |
+| POST /monitor/run | 8746.319 | 27015.497 | 29215.461 |

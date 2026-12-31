@@ -923,6 +923,11 @@ process-local quotas are insufficient for public multi-tenant deployment.
 
 **Level 3 — Local Research Complete.** Published v1.7.1 passed the live
 Compose, PostgreSQL, Prometheus and Grafana checks in DW-M027, including
-fresh Viewer visits before and after restart. Production latency
-guarantees, centralized identity management, off-host recovery and public
-TLS remain outside this certification.
+fresh Viewer visits before and after restart.
+
+Post-release [DW-M029 evidence](LOAD_AND_DR_REPORT.md) verifies synthetic
+PostgreSQL recovery between two hosted VMs. The fixed-arrival live-batch
+trial missed all four local SLOs at 4 RPS. Level 4 remains open pending
+repeatable capacity evidence, production recovery objectives and isolation,
+centralized identity management and public TLS. The drill exercised API
+reads without serving models. It did not certify a full production failover.
