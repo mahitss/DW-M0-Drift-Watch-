@@ -1,7 +1,7 @@
 # DriftWatch staging and go-live checklist
 
-Target candidate **v1.8.0-rc1**. No Git tag or package version change is
-implied. The application still reports 1.7.1. Record the approved source
+Target candidate **v1.8.0-rc1**. FastAPI reports 1.8.0-rc1 and Python
+package metadata normalizes it to 1.8.0rc1. Record the approved source
 commit, build ID and operator in the deployment log. Use a dedicated Linux
 staging host, Bash, current Docker Compose v2.24.4+ with merge tags, curl,
 OpenSSL, dig and a trusted Docker administrator. Run from the checkout root.
@@ -74,7 +74,7 @@ git rev-parse HEAD
 dc config --quiet
 dc run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile
 dc build api
-docker image inspect driftwatch:staging --format '{{.Id}}'
+docker image inspect driftwatch:1.8.0-rc1 --format '{{.Id}}'
 dc up -d --wait --wait-timeout 1200
 dc ps
 dc logs --tail 50 caddy

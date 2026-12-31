@@ -19,7 +19,7 @@ services:
 
   api:
     <<: *runtime
-    image: driftwatch:staging
+    image: driftwatch:1.8.0-rc1
     cpus: 2.0
     mem_limit: 3g
     ports: !reset []
@@ -46,7 +46,7 @@ services:
 
   dashboard:
     <<: *runtime
-    image: driftwatch:staging
+    image: driftwatch:1.8.0-rc1
     profiles: [dashboard]
     ports: !reset []
     networks: [monitoring]

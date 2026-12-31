@@ -1,4 +1,24 @@
-# DriftWatch v1.7.1 | EOS v1.0 Engineering Release Report
+# DriftWatch v1.8.0-rc1 | EOS v1.0 Engineering Release Report
+
+## DW-M030 | Staging release candidate
+
+The [candidate notes](GITHUB_RELEASE_v1.8.0-rc1.md) cover the changes since
+v1.7.1. The source version, OpenAPI and both Compose files use 1.8.0-rc1.
+The installed distribution uses the normalized Python version 1.8.0rc1.
+CI checks both forms and verifies production network isolation.
+The preceding [production Compose merge](https://github.com/mahitss/DW-M0-Drift-Watch-/actions/runs/53004753514)
+passed at `00ed73a`.
+
+Base observability, production and production with observability passed
+Compose validation. PostgreSQL 16.16 regression reported
+`216 passed, 1 warning in 181.28s (0:03:01)`. The warning concerns
+Starlette TestClient with HTTPX. The locally built distribution passed
+the package, API and Compose version checks.
+
+Use the [staging checklist](STAGING_CHECKLIST.md) for
+public TLS, role separation and backup verification. The candidate has
+no new live deployment or browser certification. Evidence below for
+v1.7.1 and earlier releases remains historical.
 
 ## DW-M027 | Published v1.7.1 verification
 

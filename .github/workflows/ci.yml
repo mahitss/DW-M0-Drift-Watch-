@@ -34,7 +34,9 @@ jobs:
               assert isinstance(yaml.safe_load(pathlib.Path(path).read_bytes()), dict), path
           from backend.app import app
           version = tomllib.loads(pathlib.Path("pyproject.toml").read_text())["project"]["version"]
-          assert version == app.version == "1.7.1"
+          from importlib.metadata import version as installed
+          assert version == app.version == "1.8.0-rc1"
+          assert installed("driftwatch") == "1.8.0rc1"
           services = yaml.safe_load(pathlib.Path("docker-compose.yml").read_bytes())["services"]
           assert all(services[name]["image"] == f"driftwatch:{version}" for name in ("api", "dashboard"))
           PY
@@ -67,6 +69,7 @@ jobs:
           for service in services.values():
               assert service["restart"] == "unless-stopped" and service["mem_limit"] and service["cpus"]
           api = services["api"]
+          assert api["image"] == services["dashboard"]["image"] == "driftwatch:1.8.0-rc1"
           assert all(v.get("read_only") for v in api["volumes"])
           assert api["environment"]["DRIFTWATCH_WEBHOOK_RETRY_WORKER"] == "true"
           assert api["environment"]["DRIFTWATCH_ALLOW_INSECURE_WEBHOOK"] == "false"

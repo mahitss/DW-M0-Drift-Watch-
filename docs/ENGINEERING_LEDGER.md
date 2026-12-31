@@ -433,3 +433,18 @@ remains APPROVED at `8999e3c`. Staging work started from `78c637e`.
 - Public issuance, a full staging deployment, scheduled off-host transfers
   and hosted CI remain unverified for this branch. Review the bootstrap
   database role and complete the go-live checks before public exposure.
+
+**DW-M029 production Compose APPROVED** at `00ed73a`
+([successful CI](https://github.com/mahitss/DW-M0-Drift-Watch-/actions/runs/53004753514)).
+
+## DW-M030 — v1.8.0-rc1 release candidate
+
+- Aligned source, OpenAPI, both Compose files, staging instructions and
+  CI. Verified the installed Python distribution as `1.8.0rc1`.
+- Base observability, production and production with observability all
+  passed Compose validation. PostgreSQL 16.16 regression reported
+  `216 passed, 1 warning in 181.28s (0:03:01)`. The existing Starlette
+  TestClient warning remains.
+- Prepared [pre-release notes](GITHUB_RELEASE_v1.8.0-rc1.md). Public TLS,
+  production recovery and capacity checks remain staging gates. Level 3
+  remains unchanged. The annotated tag requires successful CI on main.
