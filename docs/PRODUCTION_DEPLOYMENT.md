@@ -1,5 +1,8 @@
 # Deployment checklist for DriftWatch
 
+For the containerized Caddy override, use the [staging checklist](STAGING_CHECKLIST.md).
+The host installation below is a separate deployment option.
+
 ## TLS edge
 
 Run [Caddy](../ops/caddy/Caddyfile) **on the host** with the Compose loopback

@@ -1,4 +1,4 @@
-# Host installation. Compose publishes upstreams on loopback only.
+# Host defaults. The production override supplies the API service address.
 (headers) {
 	header {
 		Strict-Transport-Security "max-age=31536000"
@@ -13,7 +13,7 @@
 	import headers
 	@public path /health /ready /monitor/run /monitor/upload /monitor/compare /monitor/runs /alerts /models /models/colab-comparison /risk/latest
 	handle @public {
-		reverse_proxy 127.0.0.1:8000 {
+		reverse_proxy {$DW_API_UPSTREAM:127.0.0.1:8000} {
 			header_up -Forwarded
 			header_up X-Real-IP {remote_host}
 		}
