@@ -165,14 +165,18 @@ def rotate(directory, keep, fetch, expected):
     return retained
 
 
+def seed(client):
+    files = {key: ("pair.csv", b"x,y\n" + b"1,\n,1\n" * 205, "text/csv")
+             for key in ("reference_file", "current_file")}
+    for _ in range(2):
+        client.post("/monitor/compare", files=files).raise_for_status()
+    client.post("/alerts/1/resolve").raise_for_status()
+
+
 def drill(pg, db, url, seconds, manifest=None, retain=0):
     os.environ["DATABASE_URL"] = url
     with api() as (client, port):
-        files = {key: ("pair.csv", b"x,y\n" + b"1,\n,1\n" * 205, "text/csv")
-                 for key in ("reference_file", "current_file")}
-        for _ in range(2):
-            client.post("/monitor/compare", files=files).raise_for_status()
-        client.post("/alerts/1/resolve").raise_for_status()
+        seed(client)
         errors = asyncio.run(benchmark(port, os.environ, seconds)) if seconds else 0
     before = snapshot(url)
     start = time.perf_counter()
@@ -203,15 +207,7 @@ def drill(pg, db, url, seconds, manifest=None, retain=0):
     print("drop + recreate + restore seconds", round(time.perf_counter() - start, 3))
     if snapshot(url) != before:
         raise RuntimeError("Restore mismatch")
-    with psycopg.connect(url) as conn:
-        for table, (last, called) in before["sequences"].items():
-            next_id = conn.execute("SELECT nextval(pg_get_serial_sequence(%s, 'id'))",
-                                   (table,)).fetchone()[0]
-            maximum = conn.execute(psycopg.sql.SQL("SELECT max(id) FROM {}").format(
-                psycopg.sql.Identifier(table))).fetchone()[0]
-            if next_id != last + int(called) or next_id <= maximum:
-                raise RuntimeError(f"Unsafe sequence for {table}")
-            print(table, "max", maximum, "next", next_id)
+    check_sequences(url, before)
     with api() as (client, _):
         page = client.get("/monitor/runs").raise_for_status().json()
         if page["total"] != before["monitoring_runs"][0]:
@@ -223,6 +219,18 @@ def drill(pg, db, url, seconds, manifest=None, retain=0):
         with manifest.open("x", encoding="utf-8") as out:
             json.dump(dict(archive_sha256=digest, snapshot=before, retained_simulated=retain,
                            verified=True), out, indent=2)
+
+
+def check_sequences(url, before):
+    with psycopg.connect(url) as conn:
+        for table, (last, called) in before["sequences"].items():
+            next_id = conn.execute("SELECT nextval(pg_get_serial_sequence(%s, 'id'))",
+                                   (table,)).fetchone()[0]
+            maximum = conn.execute(psycopg.sql.SQL("SELECT max(id) FROM {}").format(
+                psycopg.sql.Identifier(table))).fetchone()[0]
+            if next_id != last + int(called) or next_id <= maximum:
+                raise RuntimeError(f"Unsafe sequence for {table}")
+            print(table, "max", maximum, "next", next_id)
 
 
 if __name__ == "__main__":
