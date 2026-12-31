@@ -931,3 +931,9 @@ trial missed all four local SLOs at 4 RPS. Level 4 remains open pending
 repeatable capacity evidence, production recovery objectives and isolation,
 centralized identity management and public TLS. The drill exercised API
 reads without serving models. It did not certify a full production failover.
+
+The [DW-M030 controlled trials](LOAD_AND_DR_REPORT.md) sustained 8 mixed
+RPS twice for 120 seconds using a separate generator process and an elevated
+test-only ingest limit. At 20 RPS the serialized writer built a queue and
+missed both POST latency budgets. The two processes shared one machine.
+These post-release results leave Level 4 open.

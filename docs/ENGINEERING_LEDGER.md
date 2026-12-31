@@ -399,3 +399,17 @@ passed on the merge commit.
 - PostgreSQL-enabled regression reported `209 passed, 1 warning in 546.43s (0:09:06)`.
   The existing Starlette TestClient deprecation remains. Model A, Model B
   and shadow ZIP hashes matched the starting checkout. Level 4 remains open.
+
+**DW-M029 APPROVED** at `2facd58` ([CI](https://github.com/mahitss/DW-M0-Drift-Watch-/actions/runs/52992528476)).
+
+## DW-M030 — Generator isolation and live write throughput
+
+- Seven fresh PostgreSQL 16.16 trials returned 4,160 HTTP 200 responses.
+  Both generator modes passed at 4 RPS. Two isolated 120-second trials
+  sustained 8 mixed RPS with complete persistence and all SLOs passing.
+- At 20 RPS writer wait reached 3993.062 ms p95 and POST missed its
+  latency gates. See [measurements and limits](LOAD_AND_DR_REPORT.md)
+  and [per-trial results](DW_M030_RESULTS.json).
+- PostgreSQL-enabled regression reported `216 passed, 1 warning in 81.31s (0:01:21)`.
+  The existing Starlette TestClient deprecation remains. No serving code
+  or frozen models changed. Keep Level 3 pending production evidence.
