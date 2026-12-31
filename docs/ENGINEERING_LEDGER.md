@@ -448,3 +448,20 @@ remains APPROVED at `8999e3c`. Staging work started from `78c637e`.
 - Prepared [pre-release notes](GITHUB_RELEASE_v1.8.0-rc1.md). Public TLS,
   production recovery and capacity checks remain staging gates. Level 3
   remains unchanged. The annotated tag requires successful CI on main.
+
+**DW-M030 release candidate APPROVED** at `b531a1b`
+([CI](https://github.com/mahitss/DW-M0-Drift-Watch-/actions/runs/53006064389),
+[published pre-release](https://github.com/mahitss/DW-M0-Drift-Watch-/releases/tag/v1.8.0-rc1)).
+
+## DW-M031 — v1.8.0-rc1 live production Compose verification
+
+- Built from the detached tag. Caddy 2.11.9 served verified local TLS 1.3
+  at `dw.localhost`. Scoped access, redirects, HSTS and private route
+  exclusions passed. The [release report](RELEASE_REPORT.md) records the
+  loopback override, test relay and hostname constraints.
+- PostgreSQL 16.16 retained two runs and alerts. Prometheus 3.17.0 scraped
+  five metrics. Chromium passed both Streamlit CSV workflows and all five
+  Grafana 13.4.1 panels for admin and fresh Viewers. A full stack restart
+  preserved the CA and database state. Public ACME remains unverified.
+- Tagged regression reported `216 passed, 1 warning in 153.25s (0:02:33)`.
+  Frozen hashes matched. Temporary deployment resources were removed.

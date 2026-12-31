@@ -1,5 +1,66 @@
 # DriftWatch v1.8.0-rc1 | EOS v1.0 Engineering Release Report
 
+## DW-M031 | Published candidate on local production Compose
+
+The [GitHub pre-release](https://github.com/mahitss/DW-M0-Drift-Watch-/releases/tag/v1.8.0-rc1)
+was published with the pre-release flag set. Annotated tag object
+`b46d51fd61d0d215386a96363a417f88080a8ad5` resolved to
+`b531a1b4cd1cf99149e220aa6a06050c64a1149e`, the [successful CI commit](https://github.com/mahitss/DW-M0-Drift-Watch-/actions/runs/53006064389).
+The Docker build used a clean detached checkout of that commit with
+checksum-matched copies of the ignored artifacts and hourly CSV.
+The API and dashboard ran the same locally built image,
+`sha256:3b2ede11b4f2aa41565a015c80c4449d2e0d2663675646ac36ce26f80fe809da`.
+Package metadata reported `1.8.0rc1`, OpenAPI reported `1.8.0-rc1` and
+`pip check` found no broken requirements.
+
+### Scope and access
+
+The base and production Compose files validated with both observability
+and dashboard enabled. The isolated project used fresh volumes and disposable
+credentials. A temporary third file restricted Caddy's 80/TCP and 443/TCP
+and UDP bindings to 127.0.0.1. Only Caddy published ports among the six
+Compose services. A separate temporary loopback TCP relay let the unmodified
+Playwright scripts and private probes reach the API, Streamlit, Prometheus
+and Grafana. Browser results cover those internal paths. HTTPS probes
+went directly through Caddy.
+
+| Live check | Evidence |
+| --- | --- |
+| Caddy 2.11.9 | TLS 1.3 with verified local CA and DNS SAN `dw.localhost`. HTTP health redirected with 308. HTTPS health and readiness returned 200 with HSTS max-age 31536000 on health. |
+| Edge access | Run history returned 401 without a key, 403 with ingest and 200 with read. Metrics, docs and webhook delivery history returned 404 at the edge. |
+| API | Both models, dataset, auth and database ready. Retry worker enabled, insecure mode disabled. No receiver configured. LightGBM bundle VERIFIED and shadow-only. |
+| Streamlit | Chromium 151.0.7922.34 authenticated, found six tabs, uploaded CSV, downloaded Markdown and JSON reports, compared two CSVs and checked the Wasserstein chart and anomaly summary. |
+| PostgreSQL 16.16 | Initially empty. Runs 1 and 2 were custom_csv and custom_pair. Two alerts with distinct run IDs. One-row pages returned 2, 1, then empty. Pair report showed DRIFT on latency. |
+| Prometheus 3.17.0 | promtool passed. Internal metrics returned 401/403/200 for missing/ingest/read keys. API target up. Sample showed 116 requests, 2 runs, 2 active alerts, max PSI 12.376338960343299 and 0 delivery attempts. |
+| Grafana 13.4.1 | Database OK. Fresh Viewer then admin passed all five panels with zero browser or datasource errors. History and both quota requests returned 200. Temporary team and user removed. |
+
+Bare `localhost` conflicted with the tagged Caddyfile's existing internal
+listeners. An IP-only handshake also failed. For local reproduction use
+`DW_API_DOMAIN=dw.localhost`, resolve it to loopback and trust the project's
+Caddy root certificate in the verifying client only. No TLS bypass or
+host trust-store change was needed. A running Caddy container alone was
+insufficient evidence of a working HTTPS route.
+
+### Restart and remaining scope
+
+After stopping and starting all six services with volumes retained, the
+same TLS, API authorization, pagination and report checks passed. The
+Caddy root certificate file retained SHA-256
+`1c27ba65c6c0e27f08e2e976a4687d95c73cc2f138d5db2a563a311376dcbee1`.
+PostgreSQL retained both runs and both alerts. Prometheus scraped all five
+metrics again. The process request counter read 28 after restart and the
+four other values matched. Grafana retained the admin's Europe/Oslo
+preference. A second fresh Viewer passed all five panels, history and
+quota checks with zero browser or datasource errors.
+
+PostgreSQL-enabled `pytest -v` in the detached checkout reported
+`216 passed, 1 warning in 153.25s (0:02:33)`. The existing Starlette
+TestClient deprecation remains. Model A, Model B, the Colab ZIP and
+hour.csv retained their SHA-256 values. The temporary checkout,
+relay, Compose containers, networks, five volumes and temporary
+credentials were removed. Public DNS, ACME issuance and renewal, external
+webhook delivery, production backups and remote load testing remain open.
+
 ## DW-M030 | Staging release candidate
 
 The [candidate notes](GITHUB_RELEASE_v1.8.0-rc1.md) cover the changes since
@@ -16,8 +77,8 @@ Starlette TestClient with HTTPX. The locally built distribution passed
 the package, API and Compose version checks.
 
 Use the [staging checklist](STAGING_CHECKLIST.md) for
-public TLS, role separation and backup verification. The candidate has
-no new live deployment or browser certification. Evidence below for
+public TLS, role separation and backup verification. The original candidate
+gate preceded the local DW-M031 deployment above. Evidence below for
 v1.7.1 and earlier releases remains historical.
 
 ## DW-M027 | Published v1.7.1 verification
@@ -941,7 +1002,9 @@ process-local quotas are insufficient for public multi-tenant deployment.
 
 ## 10. Final verdict
 
-**Level 3 — Local Research Complete.** Published v1.7.1 passed the live
+**Level 3 — Local Research Complete.** DW-M031 verified the published
+v1.8.0-rc1 build on local production Compose, including local TLS and
+authenticated browser workflows. Published v1.7.1 passed the live
 Compose, PostgreSQL, Prometheus and Grafana checks in DW-M027, including
 fresh Viewer visits before and after restart.
 
