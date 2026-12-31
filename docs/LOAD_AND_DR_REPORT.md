@@ -339,3 +339,73 @@ wait nor exhausted worker capacity explains health latency here. No pool,
 interpreter or endpoint changes are justified. Keep the file checks so
 missing artifacts remain visible. A separate load host and scheduler traces
 would be needed to attribute the remaining variance.
+
+## DW-M028 | Fixed arrivals and local SLO gate (2026-12-31)
+
+Run `python scripts/benchmark_live.py --rps 4 --seconds 120` from the
+repository root with Docker running and the local serving artifacts available.
+Omit --rps for the original fixed-work trial. The new mode schedules every
+250 ms from a monotonic clock, cycling through the four routes independently
+of completions. It uses scoped keys and a labeled normal scenario replay.
+The replay measures a different workload from the 200-row live batches.
+Four warmup cycles (one per worker) precede measurement.
+
+| Route | p50 ms | p95 ms | p99 ms | p95 / p99 limits ms | Errors | Gate |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| GET /health | 29.473 | 45.320 | 92.993 | 100 / 250 | 0/120 | PASS |
+| GET /metrics | 71.210 | 151.860 | 296.147 | 250 / 500 | 0/120 | PASS |
+| GET /monitor/runs?limit=10 | 63.781 | 136.424 | 314.983 | 250 / 500 | 0/120 | PASS |
+| POST /monitor/run | 115.423 | 485.587 | 1127.545 | 1500 / 3000 | 0/120 | PASS |
+
+PostgreSQL 16.16, 480/480 HTTP 200, 4.0 offered and completed RPS.
+All routes had 0% errors against a 1% ceiling. These are proposed local
+budgets. Unrounded nearest ranks include queueing from scheduled arrival
+through response and failed requests. Transport failures, non-200 responses
+and missing labeled risk count as errors. A failed gate exits 1.
+This single-host run includes scheduler delays and leaves only two samples
+at or above each p99. It cannot establish production capacity or a tail SLA.
+
+### Restore from a staged copy
+
+Run with a new manifest path outside the repository. Both options are
+independent. Omit `--retain` to skip rotation or `--manifest` to skip the receipt.
+
+```sh
+python scripts/pg_backup_restore_check.py --retain 2 --manifest ../drill-receipt.json
+```
+
+PostgreSQL 16.16 created a custom-format dump. Three copies of this one
+archive crossed the container boundary. The drill verified each SHA-256
+before evicting the oldest, checked the two remaining filenames, then
+copied the newest back under a different path and checked its digest
+before dropping the disposable database. The output was:
+
+```text
+archive sha256 908a26fc28a5f73287b2134b8affe14a15c7e801b1a8f34ccb91f7e37de53b6b
+rotation 3 copies, retained 2
+dump + catalog seconds 3.996
+drop + recreate + restore seconds 2.813
+monitoring_runs max 2 next 3
+alerts max 2 next 3
+Restore and API restart passed
+```
+
+The first timing includes staging and verification. The second includes
+checking that the recreated database was empty. The five public tables
+matched by count and SHA-256 over all ordered rows.
+
+| Table | Before | Restored |
+| --- | ---: | ---: |
+| monitoring_runs | 2 | 2 |
+| feature_drift_results | 4 | 4 |
+| alerts | 2 | 2 |
+| model_registry | 2 | 2 |
+| webhook_deliveries | 2 | 2 |
+
+One CRITICAL alert was open and one resolved. Each webhook had one attempt,
+one DELIVERED (204) and one PENDING (503). Both sequences matched at
+`(2, true)` before the next-ID probes. The verified JSON receipt contains
+the archive digest, table hashes, counts and sequence state. The drill
+removes the host copies and disposable database container. Only the optional
+receipt survives. This simulates rotation on one host. Independent storage,
+backup authenticity, multiple recovery points and site loss remain untested.

@@ -12,6 +12,7 @@ from secrets import token_hex
 import socket
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from threading import Thread
 import time
 
@@ -29,6 +30,17 @@ def docker(*args):
     return subprocess.check_output(["docker", *args], text=True).strip()
 
 
+class PostgresTools:
+    def __init__(self, cid):
+        self.cid = cid
+
+    def __call__(self, tool, *args):
+        return docker("exec", self.cid, tool, "-U", "postgres", *args)
+
+    def checksum(self, archive):
+        return docker("exec", self.cid, "sha256sum", archive).split()[0]
+
+
 @contextmanager
 def postgres():
     password = token_hex(24)
@@ -36,8 +48,7 @@ def postgres():
     cid = docker("run", "--rm", "-d", "-e", "POSTGRES_PASSWORD",
                  "-p", "127.0.0.1::5432", "postgres:16-alpine")
     try:
-        def pg(tool, *args):
-            return docker("exec", cid, tool, "-U", "postgres", *args)
+        pg = PostgresTools(cid)
 
         for _ in range(60):
             try:
@@ -99,6 +110,9 @@ def snapshot(url):
               "model_registry", "webhook_deliveries"]
     result = {}
     with psycopg.connect(url) as conn:
+        actual = conn.execute("SELECT tablename FROM pg_tables WHERE schemaname='public'")
+        if {row[0] for row in actual} != set(tables):
+            raise RuntimeError("Unexpected public table inventory")
         for table in tables:
             order = "1,2" if table == "feature_drift_results" else "1"
             query = psycopg.sql.SQL("SELECT * FROM {} ORDER BY " + order).format(
@@ -114,9 +128,11 @@ def snapshot(url):
         result["queue"] = conn.execute(
             "SELECT status, last_status_code, attempts, count(*) FROM webhook_deliveries "
             "GROUP BY 1,2,3 ORDER BY 1,2,3").fetchall()
-        result["sequences"] = conn.execute(
-            "SELECT last_value, is_called FROM monitoring_runs_id_seq UNION ALL "
-            "SELECT last_value, is_called FROM alerts_id_seq").fetchall()
+        result["sequences"] = {
+            table: conn.execute(psycopg.sql.SQL("SELECT last_value, is_called FROM {}").format(
+                psycopg.sql.Identifier(table + "_id_seq"))).fetchone()
+            for table in ("monitoring_runs", "alerts")
+        }
     print(json.dumps(result), flush=True)
     if not ({("DELIVERED", 204, 1), ("PENDING", 503, 1)}
             <= {row[:3] for row in result["queue"]} and
@@ -125,7 +141,31 @@ def snapshot(url):
     return result
 
 
-def drill(pg, db, url, seconds):
+def file_digest(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def rotate(directory, keep, fetch, expected):
+    # Only rotate files created by this call inside a disposable staging area.
+    retained = []
+    for index in range(keep + 1):
+        target = directory / f"generation-{index}.dump"
+        fetch(target)
+        if file_digest(target) != expected:
+            raise RuntimeError("Backup copy failed checksum")
+        retained.append(target)
+        if len(retained) > keep:
+            retained.pop(0).unlink()
+    if set(directory.iterdir()) != set(retained):
+        raise RuntimeError("Rotation inventory mismatch")
+    return retained
+
+
+def drill(pg, db, url, seconds, manifest=None, retain=0):
     os.environ["DATABASE_URL"] = url
     with api() as (client, port):
         files = {key: ("pair.csv", b"x,y\n" + b"1,\n,1\n" * 205, "text/csv")
@@ -138,6 +178,17 @@ def drill(pg, db, url, seconds):
     start = time.perf_counter()
     archive = "/tmp/drill.dump"
     pg("pg_dump", "-Fc", "-f", archive, db)
+    digest = pg.checksum(archive)
+    print("archive sha256", digest)
+    if retain:
+        with TemporaryDirectory() as staging:
+            copies = rotate(Path(staging), retain,
+                            lambda path: docker("cp", f"{pg.cid}:{archive}", str(path)), digest)
+            archive = "/tmp/recovered.dump"
+            docker("cp", str(copies[-1]), f"{pg.cid}:{archive}")
+            print("rotation", retain + 1, "copies, retained", len(copies))
+    if pg.checksum(archive) != digest:
+        raise RuntimeError("Recovery archive failed checksum")
     catalog = pg("pg_restore", "-l", archive)
     if "TABLE DATA public monitoring_runs" not in catalog:
         raise RuntimeError("Archive missing runs")
@@ -152,6 +203,15 @@ def drill(pg, db, url, seconds):
     print("drop + recreate + restore seconds", round(time.perf_counter() - start, 3))
     if snapshot(url) != before:
         raise RuntimeError("Restore mismatch")
+    with psycopg.connect(url) as conn:
+        for table, (last, called) in before["sequences"].items():
+            next_id = conn.execute("SELECT nextval(pg_get_serial_sequence(%s, 'id'))",
+                                   (table,)).fetchone()[0]
+            maximum = conn.execute(psycopg.sql.SQL("SELECT max(id) FROM {}").format(
+                psycopg.sql.Identifier(table))).fetchone()[0]
+            if next_id != last + int(called) or next_id <= maximum:
+                raise RuntimeError(f"Unsafe sequence for {table}")
+            print(table, "max", maximum, "next", next_id)
     with api() as (client, _):
         page = client.get("/monitor/runs").raise_for_status().json()
         if page["total"] != before["monitoring_runs"][0]:
@@ -159,12 +219,22 @@ def drill(pg, db, url, seconds):
     print("Restore and API restart passed")
     if errors:
         raise RuntimeError(f"{errors} load failures")
+    if manifest:
+        with manifest.open("x", encoding="utf-8") as out:
+            json.dump(dict(archive_sha256=digest, snapshot=before, retained_simulated=retain,
+                           verified=True), out, indent=2)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--load", type=int, default=0, metavar="SECONDS")
+    parser.add_argument("--manifest", type=Path, help="Create a new verified JSON receipt")
+    parser.add_argument("--retain", type=int, default=0, help="Simulate keeping 1-10 host copies")
     args = parser.parse_args()
+    if not 0 <= args.retain <= 10 or args.load < 0:
+        parser.error("Invalid retention or load duration")
+    if args.manifest and args.manifest.exists():
+        parser.error("Manifest already exists")
     for name in list(os.environ):
         if name.startswith("DRIFTWATCH_"):
             del os.environ[name]
@@ -177,7 +247,7 @@ if __name__ == "__main__":
         listener = Thread(target=receiver.serve_forever)
         listener.start()
         try:
-            drill(*instance, args.load)
+            drill(*instance, args.load, args.manifest, args.retain)
         finally:
             receiver.shutdown()
             listener.join()

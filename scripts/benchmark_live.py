@@ -1,4 +1,4 @@
-"""Fixed-work PostgreSQL comparison. One process per trial, from the repo root.
+"""Fixed-work or open-loop PostgreSQL comparison. One process per trial.
 
 Each route reports client p50/p95/p99 then middleware p95 in milliseconds.
 """
@@ -7,6 +7,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import math
 import os
 from pathlib import Path
 from secrets import token_hex
@@ -46,7 +47,59 @@ def batches():
              for j in range(i*4000, (i+1)*4000, 200)] for i in range(4)]
 
 
-async def run(port, spans, payloads, probe=False):
+# Local budgets: p95 ms, p99 ms, error percent.
+SLOS = {
+    "/health": (100, 250, 1),
+    "/metrics": (250, 500, 1),
+    "/monitor/runs?limit=10": (250, 500, 1),
+    "/monitor/run": (1500, 3000, 1),
+}
+
+
+def evaluate(samples, elapsed, limits):
+    stats = summarize(samples, elapsed)
+    times = sorted(ms for ms, _ in samples)
+    n = len(times)
+    errors = n - stats["statuses"].get("200", 0)
+    # Gate on unrounded nearest ranks, including unsuccessful requests.
+    stats["pass"] = (times[math.ceil(.95*n)-1] <= limits[0]
+                     and times[math.ceil(.99*n)-1] <= limits[1]
+                     and 100 * errors <= limits[2] * n)
+    return stats
+
+
+async def arrivals(client, rate, seconds, read, ingest, replay):
+    samples = {path: [] for path in SLOS}
+    paths = list(samples)
+    start = perf_counter()
+
+    async def send(path, due):
+        await asyncio.sleep(max(0, due - perf_counter()))
+        try:
+            if path == "/monitor/run":
+                response = await client.post(path, headers=ingest, json=replay)
+            else:
+                response = await client.get(path, headers={} if path == "/health" else read)
+            code = str(response.status_code)
+            if path == "/monitor/run" and code == "200":
+                if response.json()["risk"]["status"] != "AVAILABLE":
+                    code = "risk_unavailable"
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+            code = type(exc).__name__
+        samples[path].append(((perf_counter() - due) * 1000, code))
+
+    count = rate * seconds
+    await asyncio.gather(*(send(paths[i % len(paths)], start + i / rate)
+                           for i in range(count)))
+    elapsed = max(seconds, perf_counter() - start)
+    report = {path: evaluate(rows, elapsed, SLOS[path]) for path, rows in samples.items()}
+    passed = all(row["pass"] for row in report.values())
+    print(json.dumps(dict(offered_rps=rate, seconds=seconds, completed_rps=round(count/elapsed, 3),
+                          limits=SLOS, results=report, passed=passed)), flush=True)
+    return passed
+
+
+async def run(port, spans, payloads, probe=False, rate=None, seconds=120):
     routes = ["/health", "/metrics", "/monitor/runs?limit=10"]
     replay = dict(scenario="normal", labeled_mode=True)
     read = {"X-API-Key": os.environ["DRIFTWATCH_READ_API_KEY"]}
@@ -89,6 +142,8 @@ async def run(port, spans, payloads, probe=False):
                   json.dumps(report), flush=True)
 
         await phase("warmup", 1, [[replay]] * 4)
+        if rate:
+            return await arrivals(client, rate, seconds, read, ingest, replay)
         if probe:
             # Hold database contents fixed. Pause outside each request timer.
             for pause in (0, .3, .3, 0):
@@ -115,9 +170,14 @@ def verify(url):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--read-probe", action="store_true",
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--rps", type=int, help="Constant total arrivals/s across four routes")
+    parser.add_argument("--seconds", type=int, default=120)
+    mode.add_argument("--read-probe", action="store_true",
                         help="Compare paced and unpaced reads on an unchanged database")
     args = parser.parse_args()
+    if args.rps is not None and not (args.rps > 0 and 4 <= args.rps * args.seconds <= 10000):
+        parser.error("Schedule 4 to 10000 requests at a positive rate")
     for name in list(os.environ):
         if name.startswith("DRIFTWATCH_"):
             del os.environ[name]
@@ -129,6 +189,9 @@ if __name__ == "__main__":
         with api() as (client, port):
             spans = Spans()
             logging.getLogger("driftwatch.http").addHandler(spans)
-            asyncio.run(run(port, spans, None if args.read_probe else batches(), args.read_probe))
-        if not args.read_probe:
+            payloads = None if args.read_probe or args.rps else batches()
+            passed = asyncio.run(run(port, spans, payloads, args.read_probe, args.rps, args.seconds))
+        if args.rps and not passed:
+            sys.exit(1)
+        if not args.read_probe and not args.rps:
             verify(url)

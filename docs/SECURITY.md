@@ -1,4 +1,21 @@
-# Security review | DW-M017
+# Security review | DW-M028
+
+## 2026-12-31 recheck
+
+Bandit 1.9.4 scanned 2,717 lines and skipped zero files. Its only finding
+was B310 at `src/data/ingest.py:34` (medium severity, high confidence).
+The ingestion URL remains fixed to HTTPS at UCI. No checks were suppressed.
+pip-audit 2.10.1 reported one affected package in both the regular and
+direct lock scans. All three commands exited 1.
+
+[PyPI](https://pypi.org/project/pillow/) still listed 13.0.0 as the latest
+release and the [advisory](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)
+listed no patched version for CVE-2026-137940. The lock remains unchanged.
+A repeat search found no direct PIL imports, ImageMath or `st.image` calls
+in the three scanned trees. Keep the exposure review below open until
+a fix is published and the updated lock passes regression and audit.
+
+## DW-M017 baseline
 
 **Scope:** Local research service, Python source and hashed dependency lock.
 Two findings remain open. Neither scan produced a clean exit. This review
