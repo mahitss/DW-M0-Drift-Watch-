@@ -1,5 +1,22 @@
 # DriftWatch v1.8.0-rc1 | EOS v1.0 Engineering Release Report
 
+## DW-M034 | IPv6 certificate rehearsal without DNS
+
+**Level 3 retained.** Google Cloud showed no available billing account.
+No VM was provisioned. Public trust, external reachability and public
+renewal remain unverified. No DNS provider is needed for this probe.
+
+On 2027-01-01, `python scripts/acme_rehearsal.py --ipv6` exited 0.
+The pinned Caddy image used Pebble's shortlived profile on a private
+Docker IPv6 address. The client connected through a loopback port and
+verified the IP against the test chain. Both certificates passed
+`/tls-probe` (204) and `/metrics` (404). Caddy logged automatic renewal.
+
+| Leaf | Serial | Expiry UTC | SHA-256 |
+|---|---|---|---|
+| First | 1BFA2E3772FEBD4B | 16:45:52 | ad9455d719d7c47ca1ee124ba7f5199432b6c9faeae05fb2a8a3266ed5da283f |
+| Renewed | 2E2B4E054134805B | 16:46:52 | 552c96757b9888ed5ce636d64ccb5e4177c04cefb131b6acbfdd5f05dc1cb41f |
+
 ## DW-M033 | Local ACME renewal verified, public staging pending
 
 **Level 3 retained.** No authenticated VM or DNS account was available.

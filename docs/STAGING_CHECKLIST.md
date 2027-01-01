@@ -7,18 +7,46 @@ staging host, Bash, current Docker Compose v2.24.4+ with merge tags, curl,
 OpenSSL, dig and a trusted Docker administrator. Run from the checkout root.
 Use separate credentials, storage and hostnames for each environment.
 
-### Zero-cost staging option and renewal evidence
+### Google Cloud IPv6 staging without a DNS provider
 
-1. In an authorized [Oracle Always Free account](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm),
-   check home-region capacity and existing usage. Proceed only if compute,
-   disk, public IP and traffic fit the free allowance. Stop on any paid
-   resource or upgrade prompt. Verify image architecture and memory capacity
-   before launching the stack. Restrict SSH to operator addresses.
-2. Reserve a unique [Duck DNS](https://www.duckdns.org/spec.jsp) subdomain
-   in an operator-controlled account. Set its address in the provider UI,
-   use the full name for DW_API_DOMAIN and follow sections below. Remove
-   the record before releasing the address. Keep DNS tokens off the host.
-3. From an independent network capture the public leaf twice, once after
+For an isolated TLS check only, use [Caddyfile.ipv6](../ops/caddy/Caddyfile.ipv6).
+It exposes no application routes. Rehearse with
+`python scripts/acme_rehearsal.py --ipv6`. Public deployment requires an
+active eligible account. Check [free quotas](https://cloud.google.com/free/docs/free-cloud-features)
+and [network rates](https://cloud.google.com/vpc/network-pricing) first.
+Stop if paid activation or prepayment is required. Use an eligible
+e2-micro with standard persistent disk, internal IPv4 and external IPv6,
+no public IPv4 or Cloud NAT. Confirm outbound IPv6 and inbound TCP 80/443.
+
+On the dedicated Linux VM with Docker, export DW_STAGING_IPV6 as the
+canonical public IPv6 address without brackets. Preserve the data volume.
+The [short-lived IP profile](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability)
+requires periodic revalidation.
+
+```bash
+docker run -d --name dw-ip-probe --network host --restart unless-stopped \
+  -e DW_STAGING_IPV6="${DW_STAGING_IPV6:?set public IPv6}" \
+  -v "$PWD/ops/caddy/Caddyfile.ipv6:/etc/caddy/Caddyfile:ro" \
+  -v dw-ip-data:/data -v dw-ip-config:/config \
+  caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+```
+
+From an independent IPv6 network, set the same variable and run twice,
+at issuance and after a successful automatic renewal in the container logs.
+Require a trusted chain, changed serial and fingerprint, later expiry and
+HTTP 204. Never substitute a cache reset for renewal.
+
+```bash
+set -eo pipefail
+openssl s_client -connect "[$DW_STAGING_IPV6]:443" -noservername \
+  -verify_ip "$DW_STAGING_IPV6" -verify_return_error </dev/null |
+  openssl x509 -noout -issuer -serial -dates -sha256 -fingerprint
+test "$(curl -gfsS -o /dev/null -w '%{http_code}' "https://[$DW_STAGING_IPV6]/tls-probe")" = 204
+```
+
+### Separate hostname-based deployment
+
+For a hostname you control, from an independent network capture the public leaf twice, once after
    initial issuance and again after Caddy logs automatic renewal.
 
    ```bash

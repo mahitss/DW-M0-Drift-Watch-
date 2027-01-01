@@ -490,3 +490,10 @@ remains APPROVED at `8999e3c`. Staging work started from `78c637e`.
 - No public VM or hostname provisioned. Public issuance and renewal require
   provider access and independent verification. Level 3 retained.
 - Frozen Model A, Model B and Colab ZIP SHA-256 hashes matched before and after.
+
+## DW-M034 | Google Cloud IPv6 staging — PARTIAL
+
+- DW-M033 evidence approved at 1018d26. Switched staging to a direct IP
+  certificate probe. No DNS changes or paid services enabled.
+- Local Pebble IPv6 issuance and renewal passed. Public verification
+  awaits Google Cloud trial activation. See [results](RELEASE_REPORT.md).
