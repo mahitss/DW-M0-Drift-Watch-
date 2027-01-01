@@ -1,4 +1,5 @@
 """Exercise automatic Caddy renewal against Pebble. Never contacts a public CA."""
+import argparse
 from contextlib import ExitStack
 from hashlib import sha256
 import http.client
@@ -9,6 +10,7 @@ import ssl
 import subprocess
 from tempfile import TemporaryDirectory
 import time
+from uuid import uuid4
 
 
 PEBBLE = "ghcr.io/letsencrypt/pebble@sha256:0c81f05db371f436c97fb894bd6d2ab8fc9c8e2ce40f8bef8a8e15941bcd75ef"
@@ -25,15 +27,21 @@ def request(port, host, context, path):
         with context.wrap_socket(tcp, server_hostname=host) as tls:
             cert = tls.getpeercert()
             fingerprint = sha256(tls.getpeercert(binary_form=True)).hexdigest()
-            tls.sendall(f"GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n".encode())
+            authority = f"[{host}]" if ":" in host else host
+            tls.sendall(f"GET {path} HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\n\r\n".encode())
             response = http.client.HTTPResponse(tls)
             response.begin()
             return cert, fingerprint, response.status, response.read()
 
 
-def rehearse(directory, stack):
+def rehearse(directory, stack, ipv6=False):
     # Share a network namespace so the ACME directory's localhost SAN is valid.
-    ca = docker("create", "--add-host", HOST + ":127.0.0.1",
+    network_args = ["--add-host", HOST + ":127.0.0.1"]
+    if ipv6:
+        network = docker("network", "create", "--ipv6", "dw-acme-" + uuid4().hex)
+        stack.callback(docker, "network", "rm", network)
+        network_args = ["--network", network]
+    ca = docker("create", *network_args,
                 "-p", "127.0.0.1::15000", "-p", "127.0.0.1::443",
                 "-e", "PEBBLE_VA_NOSLEEP=1", "-e", "PEBBLE_WFE_NONCEREJECT=0",
                 PEBBLE, "-config", "/drill.json")
@@ -62,7 +70,8 @@ def rehearse(directory, stack):
     else:
         raise RuntimeError("Pebble root unavailable")
     verifier = ssl.create_default_context(cadata=root.decode())
-    base = (Path(__file__).resolve().parents[1] / "ops/caddy/Caddyfile").read_text()
+    caddy_dir = Path(__file__).resolve().parents[1] / "ops/caddy"
+    base = (caddy_dir / "Caddyfile").read_text()
     site = "{$DW_API_DOMAIN} {"
     if base.count(site) != 1:
         raise RuntimeError("Unexpected Caddyfile")
@@ -72,10 +81,25 @@ def rehearse(directory, stack):
             trusted_roots /probe/ca.pem
         }
     }"""
-    (directory / "Caddyfile").write_text(
-        "{\n    renew_interval 5s\n}\n" + base.replace(site, site + issuer))
+    host = HOST
+    env_name = "DW_API_DOMAIN"
+    if ipv6:
+        host = docker("inspect", "-f", "{{range .NetworkSettings.Networks}}{{.GlobalIPv6Address}}{{end}}", ca)
+        if not host:
+            raise RuntimeError("Docker did not assign IPv6")
+        env_name = "DW_STAGING_IPV6"
+        template = (caddy_dir / "Caddyfile.ipv6").read_text()
+        public_ca = "https://acme-v02.api.letsencrypt.org/directory"
+        if template.count(public_ca) != 1:
+            raise RuntimeError("Unexpected staging issuer")
+        config_text = template.replace(public_ca, "https://localhost:14000/dir").replace(
+            "profile shortlived", "trusted_roots /probe/ca.pem\n\t\t\tprofile shortlived")
+        config_text = config_text.replace("{\n", "{\n\trenew_interval 5s\n", 1)
+    else:
+        config_text = "{\n    renew_interval 5s\n}\n" + base.replace(site, site + issuer)
+    (directory / "Caddyfile").write_text(config_text)
     edge = docker("run", "-d", "--network", "container:" + ca,
-                  "-e", "DW_API_DOMAIN=" + HOST, "-v", f"{directory}:/probe:ro",
+                  "-e", env_name + "=" + host, "-v", f"{directory}:/probe:ro",
                   CADDY, "caddy", "run", "--config", "/probe/Caddyfile")
     stack.callback(docker, "rm", "-fv", edge)
     if docker("inspect", "-f", "{{.State.Running}}", edge) != "true":
@@ -85,7 +109,7 @@ def rehearse(directory, stack):
     deadline = time.monotonic() + 240
     while time.monotonic() < deadline:
         try:
-            cert, fingerprint, status, _ = request(https, HOST, verifier, "/metrics")
+            cert, fingerprint, status, _ = request(https, host, verifier, "/metrics")
         except (OSError, http.client.HTTPException):
             time.sleep(3)
             continue
@@ -93,13 +117,15 @@ def rehearse(directory, stack):
             raise RuntimeError("Unexpected public metrics route")
         serial, expiry = cert["serialNumber"], ssl.cert_time_to_seconds(cert["notAfter"])
         if first is None or serial != first[0]:
+            if ipv6 and request(https, host, verifier, "/tls-probe")[2] != 204:
+                raise RuntimeError("Staging TLS probe failed")
             print(serial, cert["notBefore"], cert["notAfter"], fingerprint, flush=True)
             if first is not None:
                 if expiry <= first[1] or fingerprint == first[2]:
                     raise RuntimeError("Replacement did not extend validity")
                 logs = subprocess.check_output(["docker", "logs", edge],
                                                stderr=subprocess.STDOUT, text=True)
-                if not any(HOST in line and "certificate renewed successfully" in line
+                if not any(host in line and "certificate renewed successfully" in line
                            for line in logs.splitlines()):
                     raise RuntimeError("Missing automatic renewal event")
                 print("Automatic renewal verified, /metrics returned 404")
@@ -110,5 +136,8 @@ def rehearse(directory, stack):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ipv6", action="store_true", help="Exercise the IPv6 staging probe")
+    args = parser.parse_args()
     with TemporaryDirectory() as tmp, ExitStack() as cleanup:
-        rehearse(Path(tmp), cleanup)
+        rehearse(Path(tmp), cleanup, args.ipv6)

@@ -1,0 +1,15 @@
+# TLS-only staging probe. No model, database, admin or monitoring routes.
+{
+	default_sni {$DW_STAGING_IPV6}
+}
+
+https://[{$DW_STAGING_IPV6}] {
+	tls {
+		issuer acme https://acme-v02.api.letsencrypt.org/directory {
+			profile shortlived
+		}
+	}
+	header -Server
+	respond /tls-probe 204
+	respond 404
+}
