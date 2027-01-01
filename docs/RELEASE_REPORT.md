@@ -1,5 +1,23 @@
 # DriftWatch v1.8.0-rc1 | EOS v1.0 Engineering Release Report
 
+## DW-M035 | Local API behind the IPv6 certificate probe
+
+**Level 3 retained.** Google Cloud showed no linked billing account for
+DriftWatch Staging and no account in the billing list. Public deployment,
+public issuance and renewal remain unverified. No paid resources enabled.
+
+On 2027-01-01, `python scripts/acme_rehearsal.py --ipv6 --api` exited 0
+with the local `driftwatch:1.8.0-rc1` image, ephemeral SQLite and read-only
+model and dataset mounts. The temporary Caddy configuration forwarded
+only /health to FastAPI. Before and after automatic renewal, /health
+returned 200 with status ok and authentication enabled, /tls-probe
+returned 204 and /metrics returned 404. Health checks file presence only.
+
+Pebble issued private IPv6 test leaves 4BDA1F1206BC07A6 and 47BB81671F975423
+expiring at 16:54:28 and 16:54:33 UTC respectively. The client verified
+the IP SAN through loopback, a changed fingerprint and Caddy's renewal log.
+The production edge and the standalone public TLS probe were unchanged.
+
 ## DW-M034 | IPv6 certificate rehearsal without DNS
 
 **Level 3 retained.** Google Cloud showed no available billing account.

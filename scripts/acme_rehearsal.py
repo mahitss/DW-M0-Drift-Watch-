@@ -5,6 +5,7 @@ from hashlib import sha256
 import http.client
 import json
 from pathlib import Path
+import secrets
 import socket
 import ssl
 import subprocess
@@ -34,7 +35,7 @@ def request(port, host, context, path):
             return cert, fingerprint, response.status, response.read()
 
 
-def rehearse(directory, stack, ipv6=False):
+def rehearse(directory, stack, ipv6=False, api=False):
     # Share a network namespace so the ACME directory's localhost SAN is valid.
     network_args = ["--add-host", HOST + ":127.0.0.1"]
     if ipv6:
@@ -95,6 +96,24 @@ def rehearse(directory, stack, ipv6=False):
         config_text = template.replace(public_ca, "https://localhost:14000/dir").replace(
             "profile shortlived", "trusted_roots /probe/ca.pem\n\t\t\tprofile shortlived")
         config_text = config_text.replace("{\n", "{\n\trenew_interval 5s\n", 1)
+        if api:
+            # Only the local rehearsal exposes health. Keep the public probe unchanged.
+            root_dir = caddy_dir.parents[1]
+            mounts = []
+            for path in ("artifacts/model_a.joblib", "artifacts/model_b.joblib", "data/raw/hour.csv"):
+                source = (root_dir / path).resolve(strict=True)
+                mounts.extend(["-v", f"{source}:/app/{path}:ro"])
+            service = docker(
+                "run", "-d", "--pull=never", "--network", "container:" + ca,
+                "-e", "DRIFTWATCH_API_KEY=" + secrets.token_hex(32),
+                "-e", "DATABASE_URL=sqlite:////tmp/drill.db", *mounts,
+                "driftwatch:1.8.0-rc1", "uvicorn", "backend.app:app",
+                "--host", "127.0.0.1", "--port", "8000", "--no-access-log",
+            )
+            stack.callback(docker, "rm", "-fv", service)
+            config_text = config_text.replace(
+                "respond 404", "handle /health {\n\t\treverse_proxy 127.0.0.1:8000\n\t}\n"
+                "\trespond 404")
     else:
         config_text = "{\n    renew_interval 5s\n}\n" + base.replace(site, site + issuer)
     (directory / "Caddyfile").write_text(config_text)
@@ -117,6 +136,17 @@ def rehearse(directory, stack, ipv6=False):
             raise RuntimeError("Unexpected public metrics route")
         serial, expiry = cert["serialNumber"], ssl.cert_time_to_seconds(cert["notAfter"])
         if first is None or serial != first[0]:
+            if api:
+                leaf, _, code, body = request(https, host, verifier, "/health")
+                if code == 502 or leaf["serialNumber"] != serial:
+                    time.sleep(2)
+                    continue
+                if code != 200 or json.loads(body) != dict(
+                    status="ok", model_a=True, model_b=True, dataset=True,
+                    auth_enabled=True, webhook_enabled=False,
+                ):
+                    raise RuntimeError("Unexpected DriftWatch health response")
+                print("GET /health", code, body.decode(), flush=True)
             if ipv6 and request(https, host, verifier, "/tls-probe")[2] != 204:
                 raise RuntimeError("Staging TLS probe failed")
             print(serial, cert["notBefore"], cert["notAfter"], fingerprint, flush=True)
@@ -138,6 +168,7 @@ def rehearse(directory, stack, ipv6=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ipv6", action="store_true", help="Exercise the IPv6 staging probe")
+    parser.add_argument("--api", action="store_true", help="Include the local API in the IPv6 drill")
     args = parser.parse_args()
     with TemporaryDirectory() as tmp, ExitStack() as cleanup:
-        rehearse(Path(tmp), cleanup, args.ipv6)
+        rehearse(Path(tmp), cleanup, args.ipv6 or args.api, args.api)
