@@ -497,3 +497,9 @@ remains APPROVED at `8999e3c`. Staging work started from `78c637e`.
   certificate probe. No DNS changes or paid services enabled.
 - Local Pebble IPv6 issuance and renewal passed. Public verification
   awaits Google Cloud trial activation. See [results](RELEASE_REPORT.md).
+
+## DW-M035 | IPv6 API rehearsal — PARTIAL
+
+- DW-M034 merged at 0d7ea7f. No usable Google Cloud trial found on recheck.
+- Verified local FastAPI health across Pebble renewal with --ipv6 --api.
+  [Evidence](RELEASE_REPORT.md). No external deployment or public CA validation.
