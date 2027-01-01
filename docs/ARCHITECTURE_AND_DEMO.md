@@ -11,9 +11,11 @@ window. A second path accepts paired CSVs without assuming a bike schema.
 flowchart LR
     A[Hourly history] --> B[Frozen Model A]
     B --> C[Window metrics]
-    D[Observed demand] --> C
+    D[Live predictions and optional labels] --> C
     A --> E[Drift, anomaly and quality checks]
-    F[Reference and current CSV] --> E
+    F[Reference and current CSV] --> N[Schema-independent checks]
+    N --> H
+    S[Shadow results] -.-> J
     E --> C
     C --> G[Model B on eligible labeled windows]
     G --> H[Alert policy]
@@ -22,7 +24,7 @@ flowchart LR
     H --> I[(Runs, alerts and deliveries)]
     I --> J[FastAPI and Streamlit]
     I --> K[Webhook dispatcher]
-    J --> L[Prometheus]
+    J -->|Metrics| L[Prometheus]
     L --> M[Grafana]
 ```
 
@@ -34,7 +36,56 @@ flowchart LR
 | Keep the write and alert together | FastAPI commits the run, evidence, decision and eligible webhook row together. SQLite is the local default. The [PostgreSQL 16 test](../tests/test_pg_concurrency.py) exercised two workers, 18 HTTP 200 responses, 12 writes and 12 distinct alerts. This is a smoke check, not a throughput guarantee. |
 | Keep retries bounded | WARNING and CRITICAL notifications use the same database claim for manual and background retries. A 60-second lease covers a five-second send. Failures become due after 30 and 60 seconds. Receivers deduplicate by run ID. |
 
-## Three-minute interview walkthrough
+## Inside one replay
+
+```mermaid
+sequenceDiagram
+    actor O as Operator
+    participant UI as Streamlit
+    participant API as FastAPI
+    participant M as Monitor
+    participant DB as SQLite or PostgreSQL
+    O->>UI: Pick a scenario and window
+    UI->>API: POST /monitor/run
+    API->>API: Check scope and rate limit
+    API->>M: Evaluate through the selected window
+    M-->>API: Metrics, decision and feature evidence
+    API->>DB: Commit run, alert and optional delivery together
+    API-->>UI: Return the saved run
+    UI->>API: Refresh run history
+    O->>UI: Inspect Data Drift for that run ID
+    UI->>API: GET /drift/features/{run_id}
+    API-->>UI: Per-feature tests and effect sizes
+```
+
+## Three-minute local walkthrough
+
+Start the [two local processes](../README.md#try-it-locally). Use a disposable
+database for rehearsal. The CSV comparison works without model artifacts.
+Run this Python snippet in an empty directory to create two synthetic files.
+
+```python
+from pathlib import Path
+
+for name, offset in [("reference", 0), ("current", 500)]:
+    with Path(f"{name}.csv").open("x", encoding="utf-8") as out:
+        out.write("latency_ms\n")
+        out.writelines(f"{i + offset}\n" for i in range(205))
+```
+
+| Time | Action | What to show |
+| --- | --- | --- |
+| 0:00–0:45 | In **Data Drift** expand **Compare Custom Reference vs. Current CSV**, upload the files in order and choose **Compare CSVs**. | Both columns exceed the 200-value minimum. The comparison flags a shift. |
+| 0:45–1:20 | Select **Wasserstein** and inspect the feature table. | The distribution moved 500 ms. The files contain no labels to measure prediction error. |
+| 1:20–2:00 | In **Overview**, match the latest run ID to **Run history** and export JSON. Open **Alerts** for the reasons. | The report contains aggregate evidence. A custom pair has no Model B estimate. |
+| 2:00–3:00 | With local bike artifacts installed, choose **concept**, window 5, include observed counts and select **Run monitoring**. Open **Failure Risk**, then **Performance & Model A**. | Contrast observed MAE with next-window risk. Point out the experimental label and separate shadow comparison. |
+
+For a longer timeline, run `python scripts/demo_replay.py --scenario all`
+and choose **Refresh history**. Each point comes from the selected window
+of its own scenario. Missing measurements appear as gaps. An unmodified
+held-out window can still differ from the historical training reference.
+
+## Optional operations walkthrough
 
 Start the [observability profile](../README.md#optional-prometheus-and-grafana)
 ahead of the demo. Use a disposable instance with separate read, ingest
@@ -91,5 +142,5 @@ or retry deliveries. Do not show keys during a screen share.
 | PyTorch MLP CUDA | 43.3293 | — | — |
 
 **What remains open?** Independent production failures for Model B,
-sustained load and recovery testing, managed identity and TLS, and the
+production-scale load and recovery evidence, public TLS renewal, and the
 [security findings](SECURITY.md). See [verification evidence](RELEASE_REPORT.md).

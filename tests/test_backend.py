@@ -99,6 +99,7 @@ def test_partial_stream_reference_reuse(client, tmp_path, monkeypatch):
         assert response.json()["end"] == f"2013-01-01T0{start+2}:00:00"
         assert response.json()["status"] == "INSUFFICIENT_EVIDENCE"
     assert calls == [csv]
+    assert set(app.state.monitor.partial_reference) == set(WEATHER + service.CATEGORIES)
     assert client.post("/monitor/run", json={"batch": rows}).status_code == 422
 
 
@@ -124,12 +125,17 @@ def test_history_survives_restart(tmp_path, monkeypatch):
 @pytest.mark.skipif(not all(Path(f).is_file() for f in (
     "artifacts/model_a.joblib", "artifacts/model_b.joblib", "data/raw/hour.csv")),
     reason="Run ingestion and both training commands for the real replay")
-def test_real_labeled_replay(client):
+def test_real_labeled_replay(client, monkeypatch):
+    from unittest.mock import Mock
+
+    explain = Mock(wraps=service.explain_risk)
+    monkeypatch.setattr(service, "explain_risk", explain)
     run = client.post("/monitor/run", json={"scenario": "concept", "window": 5,
                                             "labeled_mode": True}).json()
     risk = client.get("/risk/latest").json()
     assert risk["experimental"] and risk["run_id"] == run["id"]
     assert 0 <= risk["probability"] <= 1 and len(risk["attributions"]) == 14
+    assert explain.call_count == 1
     assert run["metrics"]["rolling_mae"] is not None
     assert len(client.get(f"/drift/features/{run['id']}").json()) == 7
     plain = client.post("/monitor/run", json={"scenario": "normal"}).json()

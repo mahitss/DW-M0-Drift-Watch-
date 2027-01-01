@@ -14,6 +14,25 @@ WEATHER = ["temp", "atemp", "hum", "windspeed"]
 CATEGORIES = ["season", "weathersit", "workingday"]
 
 
+def _anomaly_rates(frame, forest, size):
+    """Score independent rows together, keeping missing rows in their original window."""
+    closed = len(frame) // size * size
+    # Bound temporary arrays even when offline experiments pass long histories.
+    stride = 12 * size
+    for start in range(0, closed, stride):
+        weather = frame.iloc[start:min(start + stride, closed)][WEATHER]
+        present = weather.notna().all(axis=1).to_numpy()
+        counts = present.reshape(-1, size).sum(axis=1)
+        if not present.any():
+            yield from (np.nan for _ in counts)
+            continue
+        flags = score_anomalies(forest, weather.loc[present])["flags"].to_numpy()
+        offset = 0
+        for count in counts:
+            yield float(flags[offset:offset + count].mean()) if count else np.nan
+            offset += count
+
+
 def monitoring_windows(observations: pd.DataFrame, predictions: pd.Series,
                        reference: pd.DataFrame, reference_predictions: pd.Series,
                        forest: IsolationForest, config: dict[str, Any],
@@ -39,6 +58,7 @@ def monitoring_windows(observations: pd.DataFrame, predictions: pd.Series,
     cols = WEATHER + CATEGORIES
     rows = []
     previous = previous_mae
+    rates = _anomaly_rates(observations, forest, size)
     for end in range(size, len(observations) + 1, size):
         block = observations.iloc[end-size:end]
         pred = predictions.iloc[end-size:end]
@@ -52,8 +72,7 @@ def monitoring_windows(observations: pd.DataFrame, predictions: pd.Series,
         psi = [r["psi"] for r in tested]
         numeric = [r for r in tested if r["test"] == "ks"]
         quality = validate_data_quality(block[cols + ["hr"]])
-        valid = block[WEATHER].dropna()
-        rate = score_anomalies(forest, valid)["anomaly_rate"] if len(valid) else np.nan
+        rate = next(rates)
         row = dict(
             end=stamps[end-1], status=drift["status"],
             drifting_feature_count=summary["flagged"],

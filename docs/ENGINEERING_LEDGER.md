@@ -503,3 +503,17 @@ remains APPROVED at `8999e3c`. Staging work started from `78c637e`.
 - DW-M034 merged at 0d7ea7f. No usable Google Cloud trial found on recheck.
 - Verified local FastAPI health across Pebble renewal with --ipv6 --api.
   [Evidence](RELEASE_REPORT.md). No external deployment or public CA validation.
+
+## DW-M037 | Dashboard, replay performance and demo
+
+- Local branch from 786def9. Deployment remains paused.
+- Added on-demand tabs, decision guidance, responsive summaries, a
+  dashboard preview and a CSV-to-incident walkthrough.
+- [Replay measurements](LOAD_AND_DR_REPORT.md#dw-m037-local-replay-check)
+  cover five labeled scenarios. Model A and B hashes matched before and after.
+- Local pytest with temporary PostgreSQL — 217 passed, 1 warning in 69.71s.
+  The existing Starlette TestClient deprecation remains.
+- Headless Chromium on loopback with disposable SQLite passed authenticated
+  CSV upload, both exports, paired comparison, all six tabs and 12 replay
+  requests. Inspected the overview at 1440 and 390 pixels. Used the local
+  Chromium executable override for the Playwright smoke run.
