@@ -517,3 +517,14 @@ remains APPROVED at `8999e3c`. Staging work started from `78c637e`.
   CSV upload, both exports, paired comparison, all six tabs and 12 replay
   requests. Inspected the overview at 1440 and 390 pixels. Used the local
   Chromium executable override for the Playwright smoke run.
+
+## DW-M038 | Model B shadow evaluation
+
+- DW-M037 merged at 785ae8a. Deployment remains paused.
+- [Offline study](MODEL_B_SHADOW_STUDY.md) used disjoint fit, sigmoid,
+  selection and evaluation windows. Locked logistic candidate recall
+  rose from 35.37% to 58.54% against frozen B on 627 controlled pairs.
+  Brier fell from 0.193446 to 0.116418. Gradual failures remain undetected.
+- EXPERIMENTAL only. Both serving hashes matched before and after the run.
+  No change to thresholds, API or alerts. Local PostgreSQL-backed suite
+  completed with 222 passed and one existing TestClient warning.
