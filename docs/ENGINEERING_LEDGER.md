@@ -481,3 +481,12 @@ remains APPROVED at `8999e3c`. Staging work started from `78c637e`.
 - Both tunnels closed and the disposable databases, Compose volumes and
   networks were removed. Frozen Model A, Model B and Colab ZIP SHA-256
   values matched. Only documentation changed. Level 3 remains in effect.
+
+## DW-M033 | Staging ACME rehearsal — PARTIAL
+
+- DW-M032 evidence merge approved at d0ea9e1. Public staging remains open.
+- Verified local Caddy issuance and automatic renewal against Pebble.
+  See [leaf evidence](RELEASE_REPORT.md) and [deployment gates](STAGING_CHECKLIST.md).
+- No public VM or hostname provisioned. Public issuance and renewal require
+  provider access and independent verification. Level 3 retained.
+- Frozen Model A, Model B and Colab ZIP SHA-256 hashes matched before and after.

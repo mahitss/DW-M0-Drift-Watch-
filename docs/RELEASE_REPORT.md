@@ -1,5 +1,27 @@
 # DriftWatch v1.8.0-rc1 | EOS v1.0 Engineering Release Report
 
+## DW-M033 | Local ACME renewal verified, public staging pending
+
+**Level 3 retained.** No authenticated VM or DNS account was available.
+No dedicated public deployment, public certificate or public renewal was
+verified. See the [staging checklist](STAGING_CHECKLIST.md) for the
+conditional zero-cost setup and independent public checks.
+
+On 2027-01-01, `python scripts/acme_rehearsal.py` exited 0 with Caddy
+2.11.9 and a private Pebble ACME directory. The rehearsal used
+`stage.driftwatch.test` on loopback and temporary issuer and timing
+overrides. Each TLS handshake verified the hostname and test chain.
+
+| Leaf | Serial | Validity (UTC) | SHA-256 fingerprint |
+|---|---|---|---|
+| Initial | 241D94B4315C7A7C | 11:51:04–11:53:03 | 351ddd973c21335166a3c63324883806828112e69ce57182f4ad68a172e31af3 |
+| Renewed | 5307F86234A5102F | 11:51:33–11:53:32 | 7bcb0fc1ad1fd0b2946b804724e091646463e1d145f7be286e51207f87a95c6c |
+
+The same running Caddy instance logged successful renewal for this host.
+Expiry advanced 29 seconds. The public-facing route rejected both
+`/metrics` probes with HTTP 404. The upstream application was outside
+this drill.
+
 ## DW-M032 | Public-path checks and remaining staging gate
 
 **Partial, 2026-12-31 UTC.** Starting revision `399ac2483ea17637fef180414e079d95f7403b65`

@@ -7,6 +7,41 @@ staging host, Bash, current Docker Compose v2.24.4+ with merge tags, curl,
 OpenSSL, dig and a trusted Docker administrator. Run from the checkout root.
 Use separate credentials, storage and hostnames for each environment.
 
+### Zero-cost staging option and renewal evidence
+
+1. In an authorized [Oracle Always Free account](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm),
+   check home-region capacity and existing usage. Proceed only if compute,
+   disk, public IP and traffic fit the free allowance. Stop on any paid
+   resource or upgrade prompt. Verify image architecture and memory capacity
+   before launching the stack. Restrict SSH to operator addresses.
+2. Reserve a unique [Duck DNS](https://www.duckdns.org/spec.jsp) subdomain
+   in an operator-controlled account. Set its address in the provider UI,
+   use the full name for DW_API_DOMAIN and follow sections below. Remove
+   the record before releasing the address. Keep DNS tokens off the host.
+3. From an independent network capture the public leaf twice, once after
+   initial issuance and again after Caddy logs automatic renewal.
+
+   ```bash
+   set -eo pipefail
+   : "${DW_API_DOMAIN:?set staging hostname}"
+   date -u
+   openssl s_client -connect "$DW_API_DOMAIN:443" -servername "$DW_API_DOMAIN" \
+     -verify_hostname "$DW_API_DOMAIN" -verify_return_error </dev/null |
+     openssl x509 -noout -issuer -serial -dates -sha256 -fingerprint
+   curl -fsS "https://$DW_API_DOMAIN/health"
+   ```
+
+   Require public trust, changed serial and fingerprint, later expiry and
+   matching Caddy renewal logs. Preserve Caddy storage between runs. A new
+   deployment or deleted certificate cache cannot establish renewal.
+
+For a local rehearsal run `python scripts/acme_rehearsal.py` from the repo
+root with Docker running. It uses a temporary copy of the edge rules,
+loopback ports, a five-second renewal scan and a two-minute
+[Pebble](https://github.com/letsencrypt/pebble) test certificate. No API
+backend is required. This check cannot establish DNS ownership, external
+reachability or public trust.
+
 ## 1. Prepare the edge
 
 - [ ] Set the dedicated API hostname's A record to this host's public IPv4.
