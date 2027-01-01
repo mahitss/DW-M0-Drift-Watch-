@@ -70,6 +70,11 @@ In the [Tesla T4 shadow study](docs/MODEL_A_GPU_SHADOW_REPORT.md), LightGBM redu
 MAE from 30.7463 to 30.5489 (−0.64%) and remains shadow-only. Frozen Model A
 continues serving. Model B remains **EXPERIMENTAL**.
 
+In the [offline Model B study](docs/MODEL_B_SHADOW_STUDY.md), a candidate
+caught 96 of 164 controlled failures versus 58 for the serving model.
+It still missed every gradual-shift failure. The API continues using the
+frozen model and its original threshold.
+
 To include the two-worker PostgreSQL concurrency check, set
 `DRIFTWATCH_PG_TEST_URL` to a PostgreSQL 16 test database where the role
 can create schemas and run `pytest -v tests/test_pg_concurrency.py`.
