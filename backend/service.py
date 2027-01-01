@@ -61,7 +61,9 @@ class Monitor:
         if not CSV.is_file():
             raise HTTPException(503, "Local UCI data is required")
         s = self.cfg["split"]
-        return chronological_split(pd.read_csv(CSV), s["train"], s["val"], s["test"])
+        train, _, test = chronological_split(pd.read_csv(CSV), s["train"], s["val"], s["test"])
+        # Validation is only used in offline model selection.
+        return train, test
 
     @property
     def training(self):
@@ -71,7 +73,7 @@ class Monitor:
     def reference(self):
         if not CSV.is_file() or not (ART / "model_a.joblib").is_file():
             raise HTTPException(503, "Local UCI data and Model A are required")
-        train, _, test = self.partitions
+        train, test = self.partitions
         a = joblib.load(ART / "model_a.joblib")
         ref = train.frame
         predictions = pd.Series(a.predict(build_features(ref)), index=ref.index)
@@ -89,7 +91,8 @@ class Monitor:
 
     @cached_property
     def partial_reference(self):
-        return pd.read_csv(CSV, nrows=12165)
+        # Short batches only run drift tests, never feature engineering.
+        return pd.read_csv(CSV, nrows=12165, usecols=WEATHER + CATEGORIES)
 
     def evaluate(self, req: Request, source: str, state: dict) -> tuple[dict, dict, list[Feature]]:
         # record_run holds the writer lock. Only frozen, stateless replays
@@ -147,14 +150,17 @@ class Monitor:
             for i, (_, row) in enumerate(windows.iterrows()):
                 status = row.status
                 vector = windows.iloc[[i]].drop(columns="status")
-                metrics = {k: float(v) if pd.notna(v) else None for k, v in vector.iloc[0].items()}
+                final = i == len(windows) - 1
+                if final:
+                    metrics = {k: float(v) if pd.notna(v) else None for k, v in vector.iloc[0].items()}
                 risk = Risk(status="UNAVAILABLE" if labeled else "UNLABELED", labeled_mode=labeled)
                 if reports[i]["summary"]["insufficient"]:
                     risk.status = "INSUFFICIENT_EVIDENCE"
                 elif labeled and self.model_b is not None:
                     risk = Risk(status="AVAILABLE", labeled_mode=True,
                                 probability=float(self.model_b.predict_proba(vector)[0, 1]),
-                                attributions=explain_risk(self.model_b, vector).to_dict())
+                                # Every probability drives policy, only the final explanation is stored.
+                                attributions=explain_risk(self.model_b, vector).to_dict() if final else {})
                 failed = labeled and self.baseline is not None and degraded(
                     row.rolling_mae, self.baseline, self.policy)
                 decision = engine.update(status, risk=risk.probability, degraded=failed,

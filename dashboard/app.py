@@ -1,6 +1,7 @@
 """Streamlit client. All data and decisions come from the configured API."""
 
 import os
+from html import escape
 
 import httpx
 import pandas as pd
@@ -11,13 +12,46 @@ from plotly.subplots import make_subplots
 
 API = os.getenv("DRIFTWATCH_API_URL", "http://127.0.0.1:8000").rstrip("/")
 api_key = os.getenv("DRIFTWATCH_API_KEY")
-st.set_page_config(page_title="DriftWatch · Monitoring", page_icon="📡", layout="wide")
+st.set_page_config(page_title="DriftWatch · Monitoring", page_icon="📡", layout="wide",
+                   initial_sidebar_state="expanded")
 st.markdown("""
 <style>
-.block-container {max-width:1400px;padding-top:3rem}
-[data-testid="stMetric"] {border:1px solid #8390a440;padding:16px;border-radius:12px}
-[data-testid="stMetricValue"] {font-size:1.4rem}
+.block-container {max-width:1460px;padding:3.8rem 3.2vw 4rem}
+[data-testid="stMetric"] {border:1px solid #8390a449;padding:14px 17px;border-radius:14px;
+ background:linear-gradient(135deg,#459c9d0d,transparent)}
+[data-testid="stMetricValue"] {font-size:clamp(1.15rem,1.75vw,1.85rem);font-variant-numeric:tabular-nums}
+[data-testid="stSidebar"] {border-right:1px solid #8390a432}
+[data-testid="stSidebar"] button[kind="primaryFormSubmit"],
+button[kind="primary"] {background:#08746d;border-color:#08746d;color:white}
+[role="tablist"] {gap:1.3rem}
+[role="tab"][aria-selected="true"] p {font-weight:700;color:#13988f}
+[data-baseweb="tab-highlight"] {background:#13988f}
 h1,h2,h3 {letter-spacing:-.035em}
+.dw-head {background:linear-gradient(110deg,#10243b,#103947);color:#fff;
+ padding:22px 26px;display:flex;align-items:center;gap:16px;border-radius:18px}
+.dw-head strong {font:700 30px/1.2 sans-serif;letter-spacing:-1.2px}
+.dw-head small {display:block;color:#b9d4df;font-size:13px;margin-top:4px}
+.dw-head .state {margin-left:auto;color:#83eed9;border:1px solid #83eed94d;
+ background:#53ccb111;padding:6px 12px;border-radius:30px;font-size:13px}
+.dw-head .degraded {color:#ffda87;border-color:#ffda8766}
+.dw-mark {display:flex;gap:4px;align-items:center;background:#174b56;
+ width:50px;height:50px;justify-content:center;border-radius:13px}
+.dw-mark i {width:4px;height:12px;border-radius:5px;background:#77ebcf}
+.dw-mark i:nth-child(2){height:26px}.dw-mark i:nth-child(3){height:18px}
+.dw-mark i:nth-child(4){height:32px}
+.st-key-summary [data-testid="stHorizontalBlock"] {
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.st-key-summary [data-testid="stColumn"] {width:100%;min-width:0}
+.dw-run {padding:15px 19px;background:#8497b00d;border:1px solid #8390a440;
+ border-left:5px solid var(--signal);border-radius:12px;overflow-wrap:anywhere}
+.dw-run small {display:block;letter-spacing:.09em;font-weight:600;opacity:.75}
+.dw-run b {display:block;font-size:1.25rem;margin:4px 0}
+@media(max-width:760px){
+ .dw-head{padding:16px;gap:10px;flex-wrap:wrap}.dw-head strong{font-size:24px}
+ .dw-mark{display:none}.dw-head .state{margin-left:0}
+ .st-key-summary [data-testid="stHorizontalBlock"] {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .block-container{padding-inline:1rem}
+}
 </style>""", unsafe_allow_html=True)
 
 
@@ -96,12 +130,13 @@ def timeline(page, key):
     visible = [entry for entry in signals if any(v is not None for v in entry[1])]
     fig = make_subplots(rows=len(visible) + 1, cols=1, shared_xaxes=True,
                         row_heights=[1] * len(visible) + [.5], vertical_spacing=.045)
+    palette = {"Max PSI": "#13988f", "Drift share": "#5980cd", "MAE": "#c67b30", "Risk": "#9170cb"}
     for row, (title, values, percent) in enumerate(visible, 1):
         fmt = ".1%" if percent else ".3f"
         fig.add_trace(go.Scatter(
             x=ids, y=values, name=title, mode="lines+markers", showlegend=False,
-            line=dict(color="#38868c", width=2), connectgaps=False, customdata=context,
-            marker=dict(size=8, color=[COLORS[level] for level in levels]),
+            line=dict(color=palette[title], width=2.5), connectgaps=False, customdata=context,
+            marker=dict(size=7, color=palette[title]),
             hovertemplate="Run #%{x} · %{customdata}<br>" + title + " %{y:" + fmt + "}<extra></extra>"
         ), row=row, col=1)
         fig.update_yaxes(title_text=title, rangemode="tozero", tickformat=".0%" if percent else ".3g",
@@ -117,7 +152,9 @@ def timeline(page, key):
             ), row=len(visible)+1, col=1)
     fig.update_yaxes(title_text="Alert", visible=True, showticklabels=False, showgrid=False,
                      zeroline=False, row=len(visible)+1, col=1)
-    fig.update_xaxes(tickmode="array", tickvals=ids[::max(1, (len(ids)+9)//10)])
+    fig.update_xaxes(tickmode="array", tickvals=ids[::max(1, (len(ids)+9)//10)],
+                     tickprefix="#", showgrid=False)
+    fig.update_yaxes(gridcolor="rgba(137,151,172,.18)", zeroline=False)
     fig.update_layout(height=180+110*len(visible), margin=dict(l=5, r=18, t=15, b=12),
                       legend=dict(orientation="h", y=-.14), hovermode="x")
     st.plotly_chart(fig, width="stretch", key=key)
@@ -243,9 +280,15 @@ def chart(frame, x, y, color):
     st.plotly_chart(fig, width="stretch")
 
 
-st.title("DriftWatch")
-st.caption("BIKE DEMAND   /   HOURLY MONITORING   /   UCI 2011–2012")
 health = api("/health")
+ok = health["status"] == "ok"
+st.html(f"""
+<div class="dw-head">
+  <div class="dw-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div><strong>DriftWatch</strong><small>Forecast monitoring &nbsp; / &nbsp; Batch comparison</small></div>
+  <span class="state {'' if ok else 'degraded'}">● &nbsp; API {'online' if ok else 'degraded'}</span>
+</div>
+""")
 if health["auth_enabled"] and not api_key:
     api_key = st.sidebar.text_input("API key", type="password")
     if not api_key:
@@ -256,10 +299,9 @@ if health["auth_enabled"] and not api_key:
         st.stop()
 elif not health["auth_enabled"]:
     st.sidebar.warning("Authentication disabled · local use only")
-models = {m["name"]: m for m in api("/models")}
 with st.sidebar:
     st.subheader("Scenario replay")
-    st.caption("Use the DW-M004 held-out episodes. Only the selected window is recorded.")
+    st.caption("UCI Bike Sharing · 2011–2012  \nReplay a held-out episode. Only the selected window is saved.")
     with st.form("replay"):
         scenario = st.selectbox("Scenario", ["normal", "gradual", "sudden", "concept", "recovery"])
         window = st.slider("Window · 200 observations", 1, 12, 1)
@@ -272,8 +314,7 @@ with st.sidebar:
             st.success(f"Recorded run #{result['id']}")
     st.button("Refresh history", width="stretch")
     st.divider()
-    st.caption("API status")
-    badge(health["status"].upper())
+    st.caption("Alert webhook · " + ("Enabled" if health["webhook_enabled"] else "Disabled"))
     if not health["dataset"] or not health["model_a"]:
         st.warning("Replay requires hour.csv and Model A.")
 
@@ -287,160 +328,194 @@ runs = run_page["items"]
 latest = first["items"][0] if first["items"] else None
 overview, drift, perf, risk, alerts, generalization = st.tabs(
     ["Overview", "Data Drift", "Performance & Model A", "Failure Risk (Experimental)", "Alerts",
-     "Generalization Benchmark"])
-with overview:
-    st.subheader("Monitoring snapshot")
-    st.caption("Alert webhook · " + ("Enabled" if health["webhook_enabled"] else "Disabled"))
-    cards = st.columns(4)
-    cards[0].metric("Recorded runs", first["total"])
-    cards[1].metric("Latest decision", latest["decision"]["level"] if latest else "—")
-    cards[2].metric("Latest mode", ("Labeled" if latest["labeled_mode"] else "Unlabeled") if latest else "—")
-    cards[3].metric("Drift flags", latest["metrics"].get("drifting_feature_count", "—") if latest else "—")
-    for col, m in zip(st.columns(2), models.values()):
-        with col:
-            st.markdown("#### " + m["name"].replace("_", " ").title())
-            st.write(m["metadata"].get("winner") or m["metadata"].get("selected") or "Metadata unavailable")
-            st.caption(m["status"].upper() + (" · EXPERIMENTAL" if m["experimental"] else ""))
-    if runs:
-        timeline(run_page, "overview-history")
-        exports([r["id"] for r in runs], "overview")
-        st.subheader("Run history")
-        st.dataframe([dict(run=r["id"], source=r["source"], window=r["window"], end=r["end"],
-                           labeled=r["labeled_mode"], drift=r["status"], alert=r["decision"]["level"],
-                           MAE=r["metrics"].get("rolling_mae"), anomaly_rate=r["metrics"].get("anomaly_rate"))
-                      for r in runs], hide_index=True, width="stretch")
-    else:
-        st.info("Choose Run monitoring in the sidebar or run python scripts/demo_replay.py "
-                "against this API, then refresh history.")
-
-with drift:
-    pair_run = bool(uploaded and latest and latest["source"] == "custom_pair")
-    with st.expander("Upload Custom CSV Batch", expanded=bool(uploaded and not pair_run)):
-        st.caption("UTF-8 CSV · 5 MiB maximum · Use any subset of temp, atemp, hum, windspeed "
-                   "on the UCI 0–1 scale. Leave missing cells blank. Each test needs 200 values. "
-                   "Only aggregates are saved. Model B is unavailable for custom batches.")
-        file = st.file_uploader("Weather observations", type=["csv"], max_upload_size=5)
-        if st.button("Monitor CSV", disabled=file is None, type="primary"):
-            result = api("/monitor/upload", files={"file": (file.name, file.getvalue(), "text/csv")})
-            st.session_state["uploaded_run"] = result["id"]
-            st.rerun()
-        if uploaded and not pair_run:
-            st.success(f"Recorded CSV run #{uploaded}")
-    with st.expander("Compare Custom Reference vs. Current CSV", expanded=pair_run):
-        st.caption("Two UTF-8 CSVs · 5 MiB per file. Shared numeric headers are matched by name. "
-                   "Leave missing cells blank. Each feature needs 200 observations in both files. "
-                   "Remove cnt, casual, registered and instant. Reports retain feature names.")
-        left, right = st.columns(2)
-        reference = left.file_uploader("Reference CSV", type=["csv"], max_upload_size=5)
-        current_file = right.file_uploader("Current CSV", type=["csv"], max_upload_size=5)
-        if st.button("Compare CSVs", type="primary", disabled=reference is None or current_file is None):
-            result = api("/monitor/compare", files={
-                "reference_file": (reference.name, reference.getvalue(), "text/csv"),
-                "current_file": (current_file.name, current_file.getvalue(), "text/csv")})
-            st.session_state["uploaded_run"] = result["id"]
-            st.rerun()
-        if pair_run:
-            st.success(f"Recorded comparison #{uploaded}")
-    st.subheader("Feature distributions")
-    if runs:
-        by_id = {r["id"]: r for r in runs}
-        if st.session_state.get("drift_run") not in by_id:
-            st.session_state.pop("drift_run", None)
-        key = st.selectbox("Monitoring run", list(by_id), key="drift_run",
-                           format_func=lambda i: f"#{i} · {by_id[i]['source']} · window {by_id[i]['window']}")
-        current = by_id[key]
-        badge(current["status"])
-        if current["source"] in {"custom_csv", "custom_pair"}:
-            metrics = current["metrics"]
-            if current["source"] == "custom_pair":
-                st.caption("Model B · UNAVAILABLE_CUSTOM_PAIR · Unlabeled comparison")
-                cols = st.columns(4)
-                cols[0].metric("Reference rows", int(metrics["reference_rows"]))
-                cols[1].metric("Current rows", current["rows"])
-                cols[2].metric("Shared features", int(metrics["shared_features"]))
-                count = metrics["anomaly_count"]
-                cols[3].metric("Anomalies", int(count) if count is not None else "N/A")
-            rate = metrics.get("anomaly_rate")
-            st.write(f"{current['rows']} rows · {int(metrics['scored_count'])} scored · "
-                     + ("Anomaly rate unavailable" if rate is None else f"Anomaly rate {rate:.2%}"))
-        data = pd.DataFrame(api(f"/drift/features/{key}"))
-        if current["status"] == "INSUFFICIENT_EVIDENCE":
-            st.warning("Insufficient evidence. Each test needs 200 observed values in both samples.")
-        if not data.empty:
-            data["KS"] = data.statistic.where(data.test == "ks")
-            data["signal"] = data.drift.map({True: "Flagged", False: "Clear"})
-            labels = {"KS": "KS", "psi": "PSI", "js": "JS", "wasserstein": "Wasserstein",
-                      "q_value": "BH q-value"}
-            metric = st.radio("Compare", list(labels), horizontal=True, format_func=labels.get)
-            valid = data.dropna(subset=[metric])
-            if not valid.empty:
-                chart(valid.nlargest(30, metric).sort_values(metric), metric, "name", "signal")
-                if len(valid) > 30:
-                    st.caption("Showing the 30 largest values. The table includes all features.")
-            st.dataframe(data.drop(columns="signal"), hide_index=True, width="stretch")
-    else:
-        st.info("No recorded windows yet.")
-
-with perf:
-    st.subheader("Model A · Frozen evaluation")
-    meta = models["model_a"]["metadata"]
-    if meta.get("validation") and meta.get("test"):
-        st.write(meta["winner"])
-        for col, (name, value) in zip(st.columns(4), meta["test"].items()):
-            col.metric("Test " + name, f"{value:.2%}" if name == "WAPE" else f"{value:.4f}")
-        st.caption("Validation leaderboard · WAPE is a fraction. Only the validation winner was tested.")
-        st.dataframe(pd.DataFrame(meta["validation"]).T.sort_values("MAE"), width="stretch")
-        with st.expander("Exact evaluation values"):
-            st.json({"validation": meta["validation"], "test": meta["test"]})
-    else:
-        st.info("Model A evaluation metadata is unavailable.")
-    shadow_benchmark()
-
-with risk:
-    st.markdown("### Next-window failure risk  :orange-badge[EXPERIMENTAL]")
-    st.warning("Controlled replays only. Independent production failure logs are still required. "
-               "Persistent alerts occurred even on unmodified data.")
-    if runs:
-        estimate = api("/risk/latest")
-        st.caption(f"Run #{estimate['run_id']} · {estimate['status']}")
-        if estimate["probability"] is not None:
-            st.metric("Estimated failure probability", f"{estimate['probability']:.2%}")
-            st.caption("Signed probability change relative to replacing one input with its training median. "
-                       "Effects are non-additive and do not establish causality.")
-            effects = pd.Series(estimate["attributions"]).rename_axis("Feature").reset_index(name="Effect")
-            effects["Direction"] = effects.Effect.map(
-                lambda v: "Raises risk" if v > 0 else "Lowers risk" if v < 0 else "Unchanged")
-            chart(effects.sort_values("Effect"), "Effect", "Feature", "Direction")
+     "Generalization Benchmark"], key="workspace", on_change="rerun")
+if overview.open or perf.open:
+    models = {m["name"]: m for m in api("/models")}
+if overview.open:
+    with overview:
+        if latest:
+            decision = latest["decision"]
+            level = decision["level"]
+            reasons = ", ".join(decision["reasons"]) or "no active signals"
+            guidance = {
+                "drift": "Open Data Drift to inspect the flagged features.",
+                "risk": "Review the experimental estimate in Failure Risk.",
+                "anomalies": "Inspect the anomaly rate and sample size in Data Drift.",
+                "quality": "Check missing and out-of-range values in the incident report.",
+                "performance": "Compare observed MAE with the baseline in Performance & Model A.",
+            }
+            action = next((guidance[k] for k in ("quality", "performance", "drift", "anomalies", "risk")
+                           if k in decision["reasons"]), "No active signals in this window.")
+            if level == "INSUFFICIENT_EVIDENCE":
+                action = "Check sample counts and missing values before interpreting this run."
+            st.html(f"""
+            <div class="dw-run" style="--signal:{COLORS[level]}">
+              <small>LATEST RUN &nbsp; #{latest['id']} &nbsp; / &nbsp; {escape(latest['source'].upper())}
+              &nbsp; / &nbsp; {latest['rows']:,} ROWS &nbsp; / &nbsp; {'LABELED' if latest['labeled_mode'] else 'UNLABELED'}</small>
+              <b>{level.replace('_',' ').title()}{' · ' + escape(reasons) if decision['reasons'] else ''}</b>
+              {action}
+            </div>""")
         else:
-            st.info("Risk requires a complete labeled window, sufficient evidence and Model B.")
-    else:
-        st.info("Run a labeled scenario to estimate risk.")
+            st.subheader("Start monitoring")
+            st.info("Choose Run monitoring in the sidebar for a bike replay, or open Data Drift "
+                    "to compare two numeric CSVs. Each run adds one point to the timeline.")
+        cards = st.container(key="summary").columns(4)
+        cards[0].metric("Recorded runs", first["total"])
+        measures = latest["metrics"] if latest else {}
+        for card, (label, field, fmt) in zip(cards[1:], [
+            ("Drift flags", "drifting_feature_count", ".0f"),
+            ("Max PSI", "max_psi", ".3f"),
+            ("Anomaly rate", "anomaly_rate", ".1%"),
+        ]):
+            value = measures.get(field)
+            card.metric(label, format(value, fmt) if value is not None else "—")
+        if runs:
+            timeline(run_page, "overview-history")
+            st.subheader("Run history")
+            exports([r["id"] for r in runs], "overview")
+            st.dataframe([dict(run=r["id"], source=r["source"], window=r["window"], end=r["end"],
+                               labeled=r["labeled_mode"], drift=r["status"], alert=r["decision"]["level"],
+                               MAE=r["metrics"].get("rolling_mae"), anomaly_rate=r["metrics"].get("anomaly_rate"))
+                          for r in runs], hide_index=True, width="stretch")
+        for col, m in zip(st.columns(2), models.values()):
+            with col.container(border=True):
+                st.caption(m["name"].replace("_", " ").upper() + " · " + m["status"].upper()
+                           + (" · EXPERIMENTAL" if m["experimental"] else " · FROZEN"))
+                st.write(m["metadata"].get("winner") or m["metadata"].get("selected") or "Metadata unavailable")
 
-with alerts:
-    st.subheader("Decision history")
-    st.caption("Newest first · Resolution acknowledges a record. It does not reset the monitoring policy.")
-    _, alert_page = history("/alerts", "Alerts")
-    events = alert_page["items"]
-    if events:
-        offset = alert_page["offset"]
-        selected = run_page if offset == run_page["offset"] else api(f"/monitor/runs?offset={offset}")
-        timeline(selected, "alert-history")
-        exports([event["run_id"] for event in events], "alerts")
-    if not events:
-        st.info("No decisions recorded.")
-    for event in events:
-        with st.container(border=True):
-            left, middle, right = st.columns([2, 5, 2])
-            with left:
-                badge(event["level"])
-            middle.write(f"Run #{event['run_id']} · {event['source']}")
-            middle.caption(event["created_at"] + " · " + (", ".join(event["reasons"]) or "No active signals"))
-            if event["resolved_at"]:
-                right.caption("Resolved · " + event["resolved_at"])
-            elif event["level"] in ("INFO", "WARNING", "CRITICAL"):
-                if right.button("Resolve", key=f"resolve_{event['id']}"):
-                    api(f"/alerts/{event['id']}/resolve", {})
-                    st.rerun()
+if drift.open:
+    with drift:
+        pair_run = bool(uploaded and latest and latest["source"] == "custom_pair")
+        with st.expander("Upload Custom CSV Batch", expanded=bool(uploaded and not pair_run)):
+            st.caption("UTF-8 CSV · 5 MiB maximum · Use any subset of temp, atemp, hum, windspeed "
+                       "on the UCI 0–1 scale. Leave missing cells blank. Each test needs 200 values. "
+                       "Only aggregates are saved. Model B is unavailable for custom batches.")
+            file = st.file_uploader("Weather observations", type=["csv"], max_upload_size=5)
+            if st.button("Monitor CSV", disabled=file is None, type="primary"):
+                result = api("/monitor/upload", files={"file": (file.name, file.getvalue(), "text/csv")})
+                st.session_state["uploaded_run"] = result["id"]
+                st.rerun()
+            if uploaded and not pair_run:
+                st.success(f"Recorded CSV run #{uploaded}")
+        with st.expander("Compare Custom Reference vs. Current CSV", expanded=pair_run):
+            st.caption("Two UTF-8 CSVs · 5 MiB per file. Shared numeric headers are matched by name. "
+                       "Leave missing cells blank. Each feature needs 200 observations in both files. "
+                       "Remove cnt, casual, registered and instant. Reports retain feature names.")
+            left, right = st.columns(2)
+            reference = left.file_uploader("Reference CSV", type=["csv"], max_upload_size=5)
+            current_file = right.file_uploader("Current CSV", type=["csv"], max_upload_size=5)
+            if st.button("Compare CSVs", type="primary", disabled=reference is None or current_file is None):
+                result = api("/monitor/compare", files={
+                    "reference_file": (reference.name, reference.getvalue(), "text/csv"),
+                    "current_file": (current_file.name, current_file.getvalue(), "text/csv")})
+                st.session_state["uploaded_run"] = result["id"]
+                st.rerun()
+            if pair_run:
+                st.success(f"Recorded comparison #{uploaded}")
+        st.subheader("Feature distributions")
+        if runs:
+            by_id = {r["id"]: r for r in runs}
+            if st.session_state.get("drift_run") not in by_id:
+                st.session_state.pop("drift_run", None)
+            key = st.selectbox("Monitoring run", list(by_id), key="drift_run",
+                               format_func=lambda i: f"#{i} · {by_id[i]['source']} · window {by_id[i]['window']}")
+            current = by_id[key]
+            badge(current["status"])
+            if current["source"] in {"custom_csv", "custom_pair"}:
+                metrics = current["metrics"]
+                if current["source"] == "custom_pair":
+                    st.caption("Model B · UNAVAILABLE_CUSTOM_PAIR · Unlabeled comparison")
+                    cols = st.columns(4)
+                    cols[0].metric("Reference rows", int(metrics["reference_rows"]))
+                    cols[1].metric("Current rows", current["rows"])
+                    cols[2].metric("Shared features", int(metrics["shared_features"]))
+                    count = metrics["anomaly_count"]
+                    cols[3].metric("Anomalies", int(count) if count is not None else "N/A")
+                rate = metrics.get("anomaly_rate")
+                st.write(f"{current['rows']} rows · {int(metrics['scored_count'])} scored · "
+                         + ("Anomaly rate unavailable" if rate is None else f"Anomaly rate {rate:.2%}"))
+            data = pd.DataFrame(api(f"/drift/features/{key}"))
+            if current["status"] == "INSUFFICIENT_EVIDENCE":
+                st.warning("Insufficient evidence. Each test needs 200 observed values in both samples.")
+            if not data.empty:
+                data["KS"] = data.statistic.where(data.test == "ks")
+                data["signal"] = data.drift.map({True: "Flagged", False: "Clear"})
+                labels = {"KS": "KS", "psi": "PSI", "js": "JS", "wasserstein": "Wasserstein",
+                          "q_value": "BH q-value"}
+                metric = st.radio("Compare", list(labels), horizontal=True, format_func=labels.get)
+                valid = data.dropna(subset=[metric])
+                if not valid.empty:
+                    chart(valid.nlargest(30, metric).sort_values(metric), metric, "name", "signal")
+                    if len(valid) > 30:
+                        st.caption("Showing the 30 largest values. The table includes all features.")
+                st.dataframe(data.drop(columns="signal"), hide_index=True, width="stretch")
+        else:
+            st.info("No recorded windows yet.")
 
-with generalization:
-    benchmark(latest)
+if perf.open:
+    with perf:
+        st.subheader("Model A · Frozen evaluation")
+        meta = models["model_a"]["metadata"]
+        if meta.get("validation") and meta.get("test"):
+            st.write(meta["winner"])
+            for col, (name, value) in zip(st.columns(4), meta["test"].items()):
+                col.metric("Test " + name, f"{value:.2%}" if name == "WAPE" else f"{value:.4f}")
+            st.caption("Validation leaderboard · WAPE is a fraction. Only the validation winner was tested.")
+            st.dataframe(pd.DataFrame(meta["validation"]).T.sort_values("MAE"), width="stretch")
+            with st.expander("Exact evaluation values"):
+                st.json({"validation": meta["validation"], "test": meta["test"]})
+        else:
+            st.info("Model A evaluation metadata is unavailable.")
+        shadow_benchmark()
+
+if risk.open:
+    with risk:
+        st.markdown("### Next-window failure risk  :orange-badge[EXPERIMENTAL]")
+        st.warning("Controlled replays only. Independent production failure logs are still required. "
+                   "Persistent alerts occurred even on unmodified data.")
+        if runs:
+            estimate = api("/risk/latest")
+            st.caption(f"Run #{estimate['run_id']} · {estimate['status']}")
+            if estimate["probability"] is not None:
+                st.metric("Estimated failure probability", f"{estimate['probability']:.2%}")
+                st.caption("Signed probability change relative to replacing one input with its training median. "
+                           "Effects are non-additive and do not establish causality.")
+                effects = pd.Series(estimate["attributions"]).rename_axis("Feature").reset_index(name="Effect")
+                effects["Direction"] = effects.Effect.map(
+                    lambda v: "Raises risk" if v > 0 else "Lowers risk" if v < 0 else "Unchanged")
+                chart(effects.sort_values("Effect"), "Effect", "Feature", "Direction")
+            else:
+                st.info("Risk requires a complete labeled window, sufficient evidence and Model B.")
+        else:
+            st.info("Run a labeled scenario to estimate risk.")
+
+if alerts.open:
+    with alerts:
+        st.subheader("Decision history")
+        st.caption("Newest first · Resolution acknowledges a record. It does not reset the monitoring policy.")
+        _, alert_page = history("/alerts", "Alerts")
+        events = alert_page["items"]
+        if events:
+            offset = alert_page["offset"]
+            selected = run_page if offset == run_page["offset"] else api(f"/monitor/runs?offset={offset}")
+            timeline(selected, "alert-history")
+            exports([event["run_id"] for event in events], "alerts")
+        if not events:
+            st.info("No decisions recorded.")
+        for event in events:
+            with st.container(border=True):
+                left, middle, right = st.columns([2, 5, 2])
+                with left:
+                    badge(event["level"])
+                middle.write(f"Run #{event['run_id']} · {event['source']}")
+                middle.caption(event["created_at"] + " · " + (", ".join(event["reasons"]) or "No active signals"))
+                if event["resolved_at"]:
+                    right.caption("Resolved · " + event["resolved_at"])
+                elif event["level"] in ("INFO", "WARNING", "CRITICAL"):
+                    if right.button("Resolve", key=f"resolve_{event['id']}"):
+                        api(f"/alerts/{event['id']}/resolve", {})
+                        st.rerun()
+
+if generalization.open:
+    with generalization:
+        benchmark(latest)

@@ -586,3 +586,43 @@ writer around stream history, evaluation and commit. Preserve ordering
 and atomicity in any future optimization. Do not raise the deployed
 ingest cap on this evidence alone. Verify an independent load host and
 longer soaks with representative streams before setting production limits.
+
+## DW-M037 local replay check
+
+The dashboard now loads only its active tab. In the API, each eligible
+window still supplies a risk probability to the alert policy. Only the
+last window needs an explanation. Isolation Forest evaluates rows from
+up to 12 closed windows together, then each window uses its own valid
+row count. Missing observations stay in their original windows.
+
+### POST /monitor/run
+
+FastAPI TestClient, in-memory SQLite, local CPU, frozen UCI assets.
+Compared the service and window code from 786def9 with the revised code
+in the same process. Each monitor first handled normal window 1 to load
+its models. Each row below is a single previously uncached labeled
+window-12 request. The baseline ran first on alternating rows, starting
+with normal. Timing includes the API response and transaction.
+
+| Scenario | Before (ms) | After (ms) | Matching response SHA-256 prefix |
+| --- | ---: | ---: | --- |
+| Normal | 927.34 | 696.51 | 63fa9ccbd2136cf1 |
+| Gradual | 797.37 | 698.23 | 7a847b3f9724dcde |
+| Sudden | 986.95 | 941.25 | 2835d8722b70bee2 |
+| Concept | 1202.84 | 663.50 | 0ad829d0f7fe5caf |
+| Recovery | 1705.65 | 847.50 | 68ec42e9236167d3 |
+| Median across scenarios | 986.95 | 698.23 | 29.3% lower |
+
+Fingerprints use the first 16 hex digits of SHA-256 over sorted-key JSON
+after excluding generated id, run_id and created_at fields. This small
+comparison measures replay latency only. Live-stream throughput, production
+tail latency and multi-worker performance were outside this run.
+
+### Retained reference data
+
+Using pandas memory_usage(deep=True) including indexes, cached partitions
+fell from 3,250,269 to 2,762,815 bytes by releasing validation data.
+Reading only the seven drift columns reduced the incomplete-batch reference
+from 2,274,987 to 681,372 bytes. With both caches populated their combined
+estimate fell from 5,525,256 to 3,444,187 bytes (37.7%). This measures
+DataFrame storage estimates, excluding models and other process memory.

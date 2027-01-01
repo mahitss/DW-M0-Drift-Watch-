@@ -4,8 +4,23 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from src.anomaly.detector import fit_anomaly_detector
-from src.monitoring.features import WEATHER, monitoring_windows
+from src.anomaly.detector import fit_anomaly_detector, score_anomalies
+from src.monitoring.features import WEATHER, _anomaly_rates, monitoring_windows
+
+
+def test_batched_rates_match_separate_windows_with_gaps_and_partial_tail():
+    raw = pd.DataFrame(np.random.default_rng(37).random((137, 4)), columns=WEATHER)
+    forest = fit_anomaly_detector(raw)
+    raw.iloc[0:10] = np.nan
+    raw.iloc[30:34, 2] = np.nan
+    raw.iloc[120:125] = np.nan
+    raw.iloc[130:] = np.inf  # unfinished tail must never be scored
+    expected = []
+    for i in range(0, 130, 10):
+        valid = raw.iloc[i:i+10].dropna()
+        expected.append(score_anomalies(forest, valid)["anomaly_rate"] if len(valid) else np.nan)
+    np.testing.assert_equal(list(_anomaly_rates(raw, forest, 10)), expected)
+    assert list(_anomaly_rates(raw.iloc[:9], forest, 10)) == []
 
 
 def test_point_in_time_and_unlabeled():

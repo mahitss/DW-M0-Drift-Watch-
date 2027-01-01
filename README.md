@@ -1,9 +1,64 @@
-# DriftWatch v1.8.0-rc1 | Local monitoring and observability
+# DriftWatch
+
+**Find out what changed in a batch, whether forecast errors rose, and why an alert fired.**
+
+DriftWatch is a CPU-only monitoring workbench for hourly bike demand and
+numeric CSV comparisons. Replay a known incident or bring two files of
+your own. Each run records its evidence and decision together so you can
+export the same incident later in Markdown or JSON.
 
 [Architecture and interview demo](docs/ARCHITECTURE_AND_DEMO.md) ·
 [Security triage](docs/SECURITY.md) · [Release evidence](docs/RELEASE_REPORT.md)
 
-Monitor hourly demand forecasts or compare two numeric CSV batches.
+![DriftWatch overview showing the latest decision and labeled replay timeline](docs/dashboard-overview.png)
+
+The [three-minute walkthrough](docs/ARCHITECTURE_AND_DEMO.md#three-minute-local-walkthrough)
+starts with two synthetic CSVs. The [local performance study](docs/LOAD_AND_DR_REPORT.md#dw-m037-local-replay-check)
+compares identical replay requests before and after the dashboard update.
+
+## Try it locally
+
+After [local setup](#local-setup), activate the environment and run these
+commands in separate terminals at the repository root.
+
+```sh
+python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
+```
+
+```sh
+python -m streamlit run dashboard/app.py --server.address 127.0.0.1
+```
+
+Open [DriftWatch](http://127.0.0.1:8501) or the [API explorer](http://127.0.0.1:8000/docs).
+Keep unauthenticated sessions on loopback. For a fresh checkout, start with
+**Data Drift → Compare Custom Reference vs. Current CSV**. This path works
+without bike data or model files, even when the API reports degraded status.
+
+| Question | Where to look | What to check |
+| --- | --- | --- |
+| What changed? | Data Drift | Inspect flagged features, adjusted p-values and PSI. |
+| Did accuracy fall? | Overview | Compare labeled windows using MAE. A missing value means unknown. |
+| Why did we alert? | Alerts | Select the same run ID, export the report and inspect the reasons. |
+| Can we predict failure? | Failure Risk | Review experimental next-window risk only on eligible labeled data. |
+
+## How a run becomes an incident
+
+```mermaid
+flowchart LR
+    A[Hourly replay] --> B[Frozen Model A]
+    B --> C[Window metrics]
+    D[Live predictions] --> C
+    E[Two numeric CSVs] --> F[Feature drift and anomalies]
+    F --> G[Alert policy]
+    C --> G
+    C -->|Eligible labeled windows| H[Experimental Model B]
+    H --> G
+    G --> I[(Run and decision)]
+    I --> J[Streamlit and reports]
+    I --> K[Optional webhook queue]
+```
+
+## Release status · v1.8.0-rc1
 The [release candidate](docs/GITHUB_RELEASE_v1.8.0-rc1.md) adds fixed-arrival
 benchmarks, verified synthetic recovery across hosts and a production Compose
 override. Follow the [staging checklist](docs/STAGING_CHECKLIST.md) before
@@ -21,7 +76,6 @@ can create schemas and run `pytest -v tests/test_pg_concurrency.py`.
 The test starts two local API processes and drops its random schema on exit.
 Without a reachable test database it skips.
 
-CPU-only research foundation for monitoring hourly bike demand predictions.
 The pipeline downloads UCI hourly data, validates it and splits rows chronologically.
 Model A compares rolling hourly demand regressors. Run
 `python -m src.drift.experiments` for the [Train-only drift and anomaly controls](docs/DRIFT_ENGINE_REPORT.md).
