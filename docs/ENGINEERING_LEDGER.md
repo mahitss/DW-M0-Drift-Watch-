@@ -538,3 +538,13 @@ remains APPROVED at `8999e3c`. Staging work started from `78c637e`.
   gradual failures. Deployment remains paused and both model hashes match.
 - Streamlit AppTest covered empty history. Local pytest recorded 223 passed,
   one opt-in PostgreSQL skip and one warning. No serving or alert changes.
+
+## DW-M040 | Temporal Model B and early warning
+
+- DW-M039 merged at 0af2ad8. [Chronological study](MODEL_B_TEMPORAL_STUDY.md)
+  separated shift detection from failure prediction. The weather signal
+  found 6/8 original shifts. All eight failure targets also failed in control.
+- Reject temporal logistic regression (35/164 versus matched 81/164)
+  and the hourly error watch (83/83 false windows). No promotion.
+- Local regression passed 227 tests with one skip and one existing warning.
+  Both serving hashes unchanged. Deployment paused.
