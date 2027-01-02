@@ -2,6 +2,7 @@
 
 import json
 import os
+from datetime import datetime, timezone
 from html import escape
 from pathlib import Path
 
@@ -427,6 +428,100 @@ def reset_simulation():
                             sim_spikes=0, sim_seed=41)
 
 
+def live_view(recent):
+    """Only the read-only snapshot fragment is scheduled while this tab is open."""
+    from urllib.parse import urlencode
+
+    st.subheader("Live monitoring")
+    catalog = api("/monitor/streams?limit=200")
+    options = sorted({s["latest"]["source"] for s in catalog["items"]}
+                     | {r["source"] for r in recent}
+                     | set(st.session_state.get("live_sources", [])))
+    left, middle, right = st.columns([4, 1.3, 1.3], vertical_alignment="bottom")
+    pinned = left.multiselect("Pin sources", options, max_selections=5, key="live_sources",
+                              placeholder="Follow the five most recently active sources",
+                              accept_new_options=True, help="Enter an exact source ID for older streams.")
+    interval = middle.selectbox("Refresh", [5, 10, 30, 60], index=1,
+                                format_func=lambda n: f"{n} seconds", key="live_interval")
+    enabled = right.toggle("Auto-refresh", value=True, key="live_enabled")
+    if any(not s.strip() or len(s) > 104 for s in pinned):
+        st.warning("Use source IDs of up to 104 characters.")
+        return
+    metric = st.radio("Signal", ["Maximum PSI", "Prediction PSI", "Flagged share", "Anomaly rate"],
+                      horizontal=True, key="live_metric")
+    field = {"Maximum PSI": "max_psi", "Prediction PSI": "prediction_psi",
+             "Flagged share": "drifting_feature_share", "Anomaly rate": "anomaly_rate"}[metric]
+    query = urlencode({"source": pinned}, doseq=True)
+
+    @st.fragment(run_every=interval if enabled else None)
+    def refresh():
+        stamp, button = st.columns([4, 1], vertical_alignment="center")
+        button.button("Refresh now", key="live_now", width="stretch")
+        headers = {"X-API-Key": api_key} if api_key else {}
+        try:
+            response = connection(API).get("/monitor/live" + ("?" + query if query else ""),
+                                           headers=headers, timeout=4)
+            response.raise_for_status()
+            points = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code in (401, 403):
+                st.error("Live access denied. Check your API key.")
+            else:
+                st.warning("Live data unavailable. " + ("Retrying automatically." if enabled
+                                                       else "Select Refresh now to retry."))
+            return
+        now = datetime.now(timezone.utc).strftime("%H:%M:%S UTC")
+        mode = f"Live · every {interval}s" if enabled else "Auto-refresh paused"
+        stamp.caption(f"{mode} · Checked {now} · Up to 20 runs per source")
+        if not points:
+            st.info("No matching runs. Record a batch in Streams or change the pinned sources.")
+            return
+        groups = {}
+        for p in points:
+            groups.setdefault(p["source"], []).append(p)
+        if set(pinned) - groups.keys():
+            st.caption("Some pinned sources have no recorded runs.")
+        latest_points = [group[0] for group in groups.values()]
+        events = [p for p in points if p["level"] in ("INFO", "WARNING", "CRITICAL", "RECOVERY")]
+        unresolved = [p for p in events if p["level"] != "RECOVERY" and not p["resolved_at"]]
+        cards = st.columns(4)
+        cards[0].metric("Sources", len(groups))
+        cards[1].metric("Latest in drift", sum(p["status"] == "DRIFT" for p in latest_points))
+        cards[2].metric("Unresolved in view", len(unresolved))
+        cards[3].metric("Newest run", f"#{points[0]['run_id']}")
+        st.dataframe([{"Source": p["source"], "Run": p["run_id"], "Batch": p["window"],
+                       "Drift": p["status"], metric: p[field], "Decision": p["level"],
+                       "Resolved": p["resolved_at"], "Recorded": p["created_at"]}
+                      for p in latest_points], hide_index=True, width="stretch")
+        fig = go.Figure()
+        for name, group in groups.items():
+            ordered = group[::-1]
+            if any(p[field] is not None for p in ordered):
+                fig.add_scatter(name=name, x=[p["created_at"] for p in ordered],
+                                y=[p[field] for p in ordered], mode="lines+markers", connectgaps=False,
+                                customdata=[[p["run_id"], p["status"], p["level"]] for p in ordered],
+                                hovertemplate="Run #%{customdata[0]} · %{y:.4g}<br>"
+                                              "%{customdata[1]} · %{customdata[2]}")
+        if fig.data:
+            fig.update_layout(height=300, xaxis_title="Recorded time (UTC)", yaxis_title=metric,
+                              legend=dict(orientation="h"), margin=dict(t=15, b=8))
+            st.plotly_chart(fig, width="stretch", key="live_trend")
+        else:
+            st.info("No scored values for this signal. Missing measurements are not zero.")
+        st.markdown("**Recent alerts and recoveries**")
+        st.caption("Newest first · Counts cover the displayed history only. Resolve records in Alerts.")
+        if events:
+            st.dataframe([{"Run": p["run_id"], "Source": p["source"], "Level": p["level"],
+                           "State": "Recovery" if p["level"] == "RECOVERY" else
+                           ("Resolved" if p["resolved_at"] else "Open"),
+                           "Reasons": ", ".join(p["reasons"]), "Recorded": p["created_at"]}
+                          for p in events], hide_index=True, width="stretch")
+        else:
+            st.caption("No alerts or recoveries in view.")
+
+    refresh()
+
+
 def stream_dashboard():
     import re
     from urllib.parse import urlencode
@@ -672,8 +767,8 @@ with st.sidebar:
     first, run_page = history("/monitor/runs", "Runs")
 runs = run_page["items"]
 latest = first["items"][0] if first["items"] else None
-overview, drift, streams, lab, perf, risk, alerts, generalization = st.tabs(
-    ["Overview", "Data Drift", "Streams", "Playground", "Performance & Model A", "Failure Risk (Experimental)", "Alerts",
+overview, live, drift, streams, lab, perf, risk, alerts, generalization = st.tabs(
+    ["Overview", "Live", "Data Drift", "Streams", "Playground", "Performance & Model A", "Failure Risk (Experimental)", "Alerts",
      "Generalization Benchmark"], key="workspace", on_change="rerun")
 if overview.open or perf.open:
     models = {m["name"]: m for m in api("/models")}
@@ -864,6 +959,10 @@ if alerts.open:
                     if right.button("Resolve", key=f"resolve_{event['id']}"):
                         api(f"/alerts/{event['id']}/resolve", {})
                         st.rerun()
+
+if live.open:
+    with live:
+        live_view(first["items"])
 
 if streams.open:
     with streams:

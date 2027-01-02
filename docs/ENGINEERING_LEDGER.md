@@ -580,3 +580,15 @@ remains APPROVED at `8999e3c`. Staging work started from `78c637e`.
   labels and Streamlit comparison tests passed. Full suite recorded
   245 passed, 1 skipped, 1 warning in 136.93s. Live PostgreSQL and full
   browser stack unverified. Frozen hashes unchanged. Deployment paused.
+
+## DW-M044 | Live monitoring
+
+- DW-M043 merged at c8c1b26. Live polls one read-only snapshot every
+  10 seconds by default. Pin five sources or follow recent activity.
+  Each source has an independent history budget and current resolution state.
+- SQLite and Streamlit tests covered per-source depth, auth, resolution
+  changes and pinning. Headless Chromium with a loopback mock API verified
+  automatic polling, pause, manual refresh and tab exit. The full Compose
+  smoke and live PostgreSQL were not run.
+- 249 passed, 1 skipped, 1 warning in 106.57s. Deployment remains paused.
+  Frozen serving hashes unchanged.

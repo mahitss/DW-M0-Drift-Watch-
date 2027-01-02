@@ -9,7 +9,7 @@ from sqlalchemy import (JSON, Column, ForeignKey, Integer, MetaData, String, Tab
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.pool import StaticPool
 
-from .schemas import Alert, Delivery, Feature, Model, Page, Run
+from .schemas import Alert, Delivery, Feature, LivePoint, Model, Page, Run
 
 schema = MetaData()
 runs = Table("monitoring_runs", schema,
@@ -166,6 +166,34 @@ def history(engine: Engine, limit: int, offset: int, source: str | None = None) 
         total = rows[0].total
         items = [Run(id=r.id, **r.payload) for r in rows if r.id is not None]
         return Page[Run](items=items, total=total, limit=limit, offset=offset)
+
+
+def live_points(engine: Engine, sources: list[str], depth: int) -> list[LivePoint]:
+    """One snapshot, with an independent history budget for each source."""
+    selected = sources or (
+        select(runs.c.source).group_by(runs.c.source)
+        .order_by(func.max(runs.c.id).desc()).limit(5)
+    )
+    # Rank IDs before fetching JSON so historical payloads stay out of the sort.
+    position = func.row_number().over(partition_by=runs.c.source, order_by=runs.c.id.desc())
+    ranked = (select(runs.c.id, position.label("position"))
+              .where(runs.c.source.in_(selected)).subquery())
+    query = (select(runs.c.id, runs.c.payload, alerts.c.resolved_at)
+             .select_from(ranked.join(runs, runs.c.id == ranked.c.id)
+                          .join(alerts, alerts.c.run_id == runs.c.id))
+             .where(ranked.c.position <= depth).order_by(runs.c.id.desc()))
+    points = []
+    with engine.connect() as conn:
+        for run_id, payload, resolved in conn.execute(query):
+            metrics, decision = payload["metrics"], payload["decision"]
+            points.append(LivePoint(
+                run_id=run_id, source=payload["source"], window=payload["window"],
+                created_at=payload["created_at"], status=payload["status"],
+                max_psi=metrics.get("max_psi"), prediction_psi=metrics.get("prediction_psi"),
+                drifting_feature_share=metrics.get("drifting_feature_share"),
+                anomaly_rate=metrics.get("anomaly_rate"), level=decision["level"],
+                reasons=decision["reasons"], resolved_at=resolved))
+    return points
 
 
 def drift(engine: Engine, key: int) -> list[Feature] | None:
