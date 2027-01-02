@@ -1,0 +1,213 @@
+{
+  "pairs": 627,
+  "failures": 164,
+  "model": "logistic",
+  "mapping": "raw",
+  "frozen": {
+    "cutoff": 0.5,
+    "scores": {
+      "precision": 0.5225225225225225,
+      "recall": 0.35365853658536583,
+      "f1": 0.4218181818181818,
+      "pr_auc": 0.573594720545902,
+      "roc_auc": 0.7827068956434704,
+      "brier": 0.1934456810583453,
+      "false_alarm_rate": 0.11447084233261338,
+      "ece5": 0.1734299060448836,
+      "log_loss": 0.6605823288359212,
+      "mean_probability": 0.21584267469740157,
+      "tp": 58,
+      "fp": 53
+    },
+    "families": {
+      "concept": {
+        "failures": 37,
+        "tp": 11
+      },
+      "contraction": {
+        "failures": 5,
+        "tp": 1
+      },
+      "gradual": {
+        "failures": 8,
+        "tp": 0
+      },
+      "normal": {
+        "failures": 1,
+        "tp": 0
+      },
+      "recovery": {
+        "failures": 22,
+        "tp": 7
+      },
+      "sudden": {
+        "failures": 10,
+        "tp": 2
+      },
+      "surge": {
+        "failures": 48,
+        "tp": 32
+      },
+      "volatility": {
+        "failures": 33,
+        "tp": 5
+      }
+    },
+    "bins": [
+      {
+        "count": 411,
+        "predicted": 0.020891182054724296,
+        "observed": 0.1873479318734793
+      },
+      {
+        "count": 49,
+        "predicted": 0.338977040728963,
+        "observed": 0.30612244897959184
+      },
+      {
+        "count": 60,
+        "predicted": 0.4351812967188441,
+        "observed": 0.26666666666666666
+      },
+      {
+        "count": 70,
+        "predicted": 0.7045171609122368,
+        "observed": 0.3
+      },
+      {
+        "count": 37,
+        "predicted": 0.9381115445425057,
+        "observed": 0.9459459459459459
+      }
+    ]
+  },
+  "raw": {
+    "cutoff": 0.5,
+    "scores": {
+      "precision": 0.797979797979798,
+      "recall": 0.4817073170731707,
+      "f1": 0.6007604562737643,
+      "pr_auc": 0.7862165172752438,
+      "roc_auc": 0.910874203234473,
+      "brier": 0.11641796482099138,
+      "false_alarm_rate": 0.04319654427645788,
+      "ece5": 0.07197711422507437,
+      "log_loss": 0.382863542684715,
+      "mean_probability": 0.3214113388713985,
+      "tp": 79,
+      "fp": 20
+    },
+    "families": {
+      "concept": {
+        "failures": 37,
+        "tp": 20
+      },
+      "contraction": {
+        "failures": 5,
+        "tp": 0
+      },
+      "gradual": {
+        "failures": 8,
+        "tp": 0
+      },
+      "normal": {
+        "failures": 1,
+        "tp": 0
+      },
+      "recovery": {
+        "failures": 22,
+        "tp": 4
+      },
+      "sudden": {
+        "failures": 10,
+        "tp": 0
+      },
+      "surge": {
+        "failures": 48,
+        "tp": 35
+      },
+      "volatility": {
+        "failures": 33,
+        "tp": 20
+      }
+    }
+  },
+  "candidate": {
+    "cutoff": 0.43385478299811225,
+    "scores": {
+      "precision": 0.6575342465753424,
+      "recall": 0.5853658536585366,
+      "f1": 0.6193548387096774,
+      "pr_auc": 0.7862165172752438,
+      "roc_auc": 0.910874203234473,
+      "brier": 0.11641796482099138,
+      "false_alarm_rate": 0.1079913606911447,
+      "ece5": 0.07197711422507437,
+      "log_loss": 0.382863542684715,
+      "mean_probability": 0.3214113388713985,
+      "tp": 96,
+      "fp": 50
+    },
+    "families": {
+      "concept": {
+        "failures": 37,
+        "tp": 26
+      },
+      "contraction": {
+        "failures": 5,
+        "tp": 1
+      },
+      "gradual": {
+        "failures": 8,
+        "tp": 0
+      },
+      "normal": {
+        "failures": 1,
+        "tp": 0
+      },
+      "recovery": {
+        "failures": 22,
+        "tp": 9
+      },
+      "sudden": {
+        "failures": 10,
+        "tp": 1
+      },
+      "surge": {
+        "failures": 48,
+        "tp": 38
+      },
+      "volatility": {
+        "failures": 33,
+        "tp": 21
+      }
+    },
+    "bins": [
+      {
+        "count": 272,
+        "predicted": 0.14318508470993432,
+        "observed": 0.025735294117647058
+      },
+      {
+        "count": 198,
+        "predicted": 0.30683772373528095,
+        "observed": 0.2727272727272727
+      },
+      {
+        "count": 80,
+        "predicted": 0.47033834631320576,
+        "observed": 0.4375
+      },
+      {
+        "count": 27,
+        "predicted": 0.6985081358384605,
+        "observed": 0.7777777777777778
+      },
+      {
+        "count": 50,
+        "predicted": 0.9067581951796836,
+        "observed": 0.94
+      }
+    ]
+  }
+}

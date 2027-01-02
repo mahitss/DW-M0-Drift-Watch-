@@ -1,7 +1,9 @@
-"""Streamlit client. All data and decisions come from the configured API."""
+"""Streamlit client. Live decisions come from the API, study aggregates ship locally."""
 
+import json
 import os
 from html import escape
+from pathlib import Path
 
 import httpx
 import pandas as pd
@@ -263,6 +265,73 @@ def shadow_benchmark():
         st.dataframe(effects.sort_values("absolute_difference", ascending=False), width="stretch")
 
 
+def shadow_risk():
+    st.divider()
+    st.markdown("### Model B comparison  :blue-badge[OFFLINE SHADOW]")
+    try:
+        data = json.loads(Path(__file__).with_name("model_b_shadow.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        st.info("Replay results unavailable. Frozen Model B still controls live risk estimates.")
+        return
+    st.caption(f"DW-M038 · {data['pairs']} held-out window pairs · {data['failures']} failures. "
+               "Replays reuse calendar rows. Only frozen Model B informs live alerts.")
+    st.markdown("**Locked shadow candidate** · Changes measured against frozen Model B")
+    frozen, candidate = data["frozen"]["scores"], data["candidate"]["scores"]
+    for col, (label, key, fmt) in zip(st.columns(4), [
+        ("Recall", "recall", ".2%"), ("False-alarm rate", "false_alarm_rate", ".2%"),
+        ("Brier score", "brier", ".4f"), ("Calibration error · ECE5", "ece5", ".4f"),
+    ]):
+        change = candidate[key] - frozen[key]
+        col.metric(label, format(candidate[key], fmt),
+                   f"{change:+.4f}" if fmt == ".4f" else f"{100*change:+.2f} pp",
+                   delta_color="normal" if key == "recall" else "inverse")
+
+    st.markdown(f"**{candidate['tp'] - frozen['tp']} more failures caught** with "
+                f"**{frozen['fp'] - candidate['fp']} fewer false alarms** in the locked replay.")
+    recall, calibration = go.Figure(), go.Figure()
+    calibration.add_scatter(x=[0, 1], y=[0, 1], mode="lines", name="Ideal",
+                            line=dict(color="#929daa", dash="dot"), hoverinfo="skip")
+    for key, label, color, symbol in [("frozen", "Frozen", "#5683cd", "circle"),
+                                      ("candidate", "Shadow", "#11998b", "diamond")]:
+        series = data[key]
+        groups = series["families"]
+        recall.add_bar(name=label, marker_color=color, x=[k.title() for k in groups],
+                       y=[g["tp"]/g["failures"] if g["failures"] else None for g in groups.values()],
+                       customdata=[[g["tp"], g["failures"]] for g in groups.values()],
+                       hovertemplate="%{x} · %{y:.1%}<br>%{customdata[0]} of %{customdata[1]} caught")
+        points = series["bins"]
+        calibration.add_scatter(name=label, mode="lines+markers", line_color=color,
+                                marker=dict(symbol=symbol, size=10),
+                                x=[b["predicted"] for b in points], y=[b["observed"] for b in points],
+                                customdata=[b["count"] for b in points],
+                                hovertemplate="Predicted %{x:.1%}<br>Observed %{y:.1%}<br>%{customdata} pairs")
+    calibration.update_xaxes(title="Mean predicted risk", range=[-.025, 1.025], tickformat=".0%")
+    calibration.update_yaxes(title="Observed failure rate")
+    for col, fig, title, note in zip(st.columns(2), (recall, calibration),
+            ("Recall by scenario", "Probability reliability"),
+            ("Concept and volatility drive most gains. Both missed all eight gradual failures.",
+             "Five equal-width bins. Below the diagonal means predicted risk was too high.")):
+        with col.container(border=True):
+            st.markdown(f"**{title}**")
+            fig.update_yaxes(range=[-.025, 1.025], tickformat=".0%")
+            fig.update_layout(height=340, margin=dict(t=40, l=8, r=12, b=8),
+                              legend=dict(orientation="h", y=1.16), hovermode="closest")
+            st.plotly_chart(fig, width="stretch")
+            st.caption(note)
+
+    st.markdown("**Operating points**")
+    table = {}
+    for key, name in [("frozen", "Frozen"), ("raw", "Shadow"), ("candidate", "Shadow · locked")]:
+        s = data[key]["scores"]
+        table[f"{name} @ {data[key]['cutoff']:.4f}"] = {
+            "Caught": s["tp"], "False positives": s["fp"], "Recall": f"{s['recall']:.2%}",
+            "Precision": f"{s['precision']:.2%}", "False-alarm rate": f"{s['false_alarm_rate']:.2%}",
+            "Brier": f"{s['brier']:.6f}", "ECE5": f"{s['ece5']:.6f}"}
+    st.dataframe(pd.DataFrame.from_dict(table, orient="index"), width="stretch")
+    st.caption("The raw logistic model uses recent labeled errors. Lowering its cutoff changes "
+               "detections, leaving probabilities unchanged. Lower Brier and ECE5 are better.")
+
+
 def badge(level):
     color = {"WARNING": "orange", "CRITICAL": "red", "INFO": "blue",
              "RECOVERY": "green", "NORMAL": "green"}.get(level, "gray")
@@ -488,6 +557,7 @@ if risk.open:
                 st.info("Risk requires a complete labeled window, sufficient evidence and Model B.")
         else:
             st.info("Run a labeled scenario to estimate risk.")
+        shadow_risk()
 
 if alerts.open:
     with alerts:

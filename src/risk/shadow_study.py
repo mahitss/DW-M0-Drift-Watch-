@@ -72,6 +72,14 @@ def residual_windows(actual, predicted):
     }, index=actual.index[SIZE-1::SIZE])
 
 
+def reliability(y, p):
+    """Observed frequency at the mean forecast of each occupied quintile-width bin."""
+    bins = np.minimum((p * 5).astype(int), 4)
+    return [dict(count=int(mask.sum()), predicted=float(p[mask].mean()),
+                 observed=float(y.to_numpy()[mask].mean()))
+            for mask in (bins == i for i in range(5)) if mask.any()]
+
+
 def summarize(y, p, cutoff):
     result = metrics(y, p, cutoff)
     bins = np.minimum((p * 5).astype(int), 4)
@@ -161,15 +169,30 @@ def run():
     (x, y), frozen, families = replay("evaluation", test.frame.iloc[:13*SIZE], seeds[3], 8, b)
     raw = model.predict_proba(x)[:, 1:]
     p = raw[:, 0] if transform is None else transform.predict_proba(raw)[:, 1]
+    snapshot = dict(pairs=len(y), failures=int(y.sum()), model=name, mapping=method)
     for label, probs, threshold in (("frozen", np.concatenate(frozen), policy["risk_threshold"]),
                                     ("raw", raw[:, 0], .5), ("candidate", p, cutoff)):
-        print(label, json.dumps(summarize(y, probs, threshold), allow_nan=False))
+        overall = summarize(y, probs, threshold)
+        print(label, json.dumps(overall, allow_nan=False))
+        snapshot[label] = dict(cutoff=float(threshold), scores=overall, families={})
+        if label != "raw":
+            snapshot[label]["bins"] = reliability(y, probs)
         for family in np.unique(families):
             mask = families == family
             score = summarize(y[mask], probs[mask], threshold)
             print(label, family, int(y[mask].sum()), score["tp"], score["fp"])
+            snapshot[label]["families"][family] = dict(failures=int(y[mask].sum()), tp=score["tp"])
+    return snapshot
 
 
 if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dashboard", action="store_true", help="Refresh the aggregate replay snapshot")
+    args = parser.parse_args()
     with threadpool_limits(limits=2):
-        run()
+        result = run()
+    if args.dashboard:
+        Path("dashboard/model_b_shadow.json").write_text(
+            json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
