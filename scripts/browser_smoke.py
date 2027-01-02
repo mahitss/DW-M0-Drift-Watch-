@@ -28,7 +28,13 @@ def main():
         password = page.get_by_label("API key", exact=True)
         password.fill(key)
         password.press("Enter")
-        expect(page.get_by_role("tab")).to_have_count(6, timeout=90000)
+        expect(page.get_by_role("tab")).to_have_count(7, timeout=90000)
+        page.get_by_role("tab", name="Playground").click()
+        expect(page.locator('[data-testid="stPlotlyChart"]')).to_have_count(2)
+        page.get_by_role("button", name="Reset to reference").click()
+        page.get_by_text("No drift", exact=True).first.wait_for()
+        with urlopen(req, timeout=30) as response:
+            assert json.load(response)["total"] == 0
         page.get_by_role("tab", name="Data Drift").click()
         page.get_by_text("Upload Custom CSV Batch", exact=True).click()
         files = page.locator('input[type="file"]')
@@ -38,7 +44,7 @@ def main():
         })
         page.get_by_role("button", name="Monitor CSV").click()
         page.get_by_text("Recorded CSV run #1", exact=True).wait_for()
-        print("Authenticated Chromium / 6 tabs / CSV run #1")
+        print("Authenticated Chromium / 7 tabs / Playground reset / CSV run #1")
         for tab, label in [("Overview", "Markdown"), ("Alerts", "JSON")]:
             page.get_by_role("tab", name=tab, exact=True).click()
             panel = page.get_by_role("tabpanel").filter(visible=True)

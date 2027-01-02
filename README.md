@@ -34,6 +34,24 @@ Keep unauthenticated sessions on loopback. For a fresh checkout, start with
 **Data Drift → Compare Custom Reference vs. Current CSV**. This path works
 without bike data or model files, even when the API reports degraded status.
 
+### Try a drift simulation
+
+Open **Playground** to start with 600 synthetic observations, or upload a
+UTF-8 CSV (5 MiB, up to 100,000 rows). Use unique headers and omit
+`cnt`, `instant`, `casual` and `registered`. Choose a varying numeric column.
+Rows stay in file order. The detector requires 200 observed values.
+
+1. Set anomalies to zero. Compare a gradual ramp with a sudden shift at
+   the same onset and intensity, measured in reference standard deviations.
+2. Increase the spike percentage. The seed keeps existing spike locations
+   stable. Orange diamonds mark injected values, not inferred anomalies.
+3. Compare the signal and distribution charts, KS distance, PSI and mean
+   change. **Reset to reference** removes the shift and spikes.
+
+Streamlit processes the CSV in memory. The simulation sends no CSV to
+the monitoring API and creates no runs or alerts. The paired samples
+share observations, so the p-value is illustrative.
+
 | Question | Where to look | What to check |
 | --- | --- | --- |
 | What changed? | Data Drift | Inspect flagged features, adjusted p-values and PSI. |

@@ -548,3 +548,14 @@ remains APPROVED at `8999e3c`. Staging work started from `78c637e`.
   and the hourly error watch (83/83 false windows). No promotion.
 - Local regression passed 227 tests with one skip and one existing warning.
   Both serving hashes unchanged. Deployment paused.
+
+## DW-M041 | Interactive drift playground
+
+- DW-M040 merged at ffa3219. Added an in-memory numeric CSV and synthetic
+  demo playground with signed shifts, seeded spikes, time-order and
+  distribution plots, KS and PSI diagnostics and a reset action.
+- Streamlit widget tests confirmed read-only API traffic. Headless Chromium
+  with a loopback mock API verified both plots, a 300-row CSV, sudden shift
+  selection and reset without page exceptions. Full Compose smoke not run.
+- 230 passed, 1 skipped, 1 warning in 73.71s. Deployment paused and
+  frozen Model A/B hashes unchanged.
