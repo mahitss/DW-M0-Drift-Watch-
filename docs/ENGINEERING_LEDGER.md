@@ -604,3 +604,14 @@ remains APPROVED at `8999e3c`. Staging work started from `78c637e`.
   temporary SQLite. Full suite recorded 252 passed, 1 skipped, 1 warning
   in 96.54s. PostgreSQL and Docker were not exercised.
 - Deployment paused. Frozen serving hashes unchanged.
+
+## DW-M046 | Guided dashboard demo
+
+- DW-M045 merged at b00a361. Added a four-window synthetic walkthrough,
+  responsive navigation, a shared theme and an empty-state demo entry.
+  The tour uses the real drift, anomaly and alert logic with a local PDF.
+- Headless Chromium tested all stages with an unreachable API, verified the
+  download, reset, exit and sidebar re-entry, and checked a 390 px viewport.
+  [Presentation notes](ARCHITECTURE_AND_DEMO.md#90-second-guided-demo).
+- 254 passed, 1 skipped, 1 warning in 157.39s. No live PostgreSQL or Docker
+  verification. Frozen hashes unchanged and deployment paused.

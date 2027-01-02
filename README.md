@@ -10,7 +10,24 @@ export the same incident later in PDF, Markdown or JSON.
 [Architecture and interview demo](docs/ARCHITECTURE_AND_DEMO.md) ·
 [Security triage](docs/SECURITY.md) · [Release evidence](docs/RELEASE_REPORT.md)
 
-![DriftWatch overview showing the latest decision and labeled replay timeline](docs/dashboard-overview.png)
+### Try the guided demo
+
+After [local setup](#local-setup), run this command from the repository root.
+
+```sh
+python -m streamlit run dashboard/app.py --server.address 127.0.0.1
+```
+
+Open [the interactive demo](http://127.0.0.1:8501/?demo=1) or choose
+**Guided demo** in the dashboard sidebar. Follow one synthetic bike rental
+incident from baseline to recovery. Set the shift to zero, restore it to
+1.5 standard deviations, then download the sample investigation PDF.
+The tour runs without FastAPI, trained artifacts or a database.
+
+![Guided demo comparing hourly demand and investigating a sustained shift](docs/guided-demo.png)
+
+See the [90-second presentation guide](docs/ARCHITECTURE_AND_DEMO.md#90-second-guided-demo)
+or [the monitoring overview](docs/dashboard-overview.png).
 
 The [three-minute walkthrough](docs/ARCHITECTURE_AND_DEMO.md#three-minute-local-walkthrough)
 starts with two synthetic CSVs. The [local performance study](docs/LOAD_AND_DR_REPORT.md#dw-m037-local-replay-check)

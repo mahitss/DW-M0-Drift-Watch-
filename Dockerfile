@@ -8,6 +8,7 @@ COPY pyproject.toml README.md ./
 COPY src/ src/
 COPY backend/ backend/
 COPY dashboard/ dashboard/
+COPY .streamlit/config.toml .streamlit/config.toml
 COPY configs/ configs/
 RUN python -m pip install --no-cache-dir --no-build-isolation --no-deps . \
     && python -m pip check \

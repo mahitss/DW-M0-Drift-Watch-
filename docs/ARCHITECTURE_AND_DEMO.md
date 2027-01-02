@@ -5,6 +5,25 @@ monitors hourly bike rentals. It distinguishes changes in inputs from
 measured forecast errors and estimates the risk of failure in the next
 window. A second path accepts paired CSVs without assuming a bike schema.
 
+## 90-second guided demo
+
+Launch Streamlit from the [README](../README.md#try-the-guided-demo) and
+open [Guided demo](http://127.0.0.1:8501/?demo=1). Ask the audience,
+“If rental demand rises every afternoon, how do we tell a normal peak from a lasting change?”
+
+| Time | Show | Explain |
+|---|---|---|
+| 0–20 s | **Baseline** · Hover on the hourly chart, then switch between Demand and Wind. | The chart groups observations by hour. The detector compares all 240 observations with a 1,200-row reference. |
+| 20–40 s | **Shift** · Keep the default 1.5σ. Open the detector details. | Demand rises gradually. Temperature moves less. KS tests and adjusted p-values identify shifted features. Isolation Forest separately scores unusual rows. |
+| 40–65 s | **Investigate** · Compare the ranking with the alert reasons. Move the slider to zero, then back to 1.5σ. | Repeated signals raise a warning. Removing the intervention changes the decision. A distribution shift alone cannot establish that prediction accuracy fell. |
+| 65–90 s | **Recovery** · Review the history and download the window 3 PDF. | The next batch clears the signals. The PDF preserves the earlier investigation. Its data and timestamps are illustrative. |
+
+Every change replays all four windows in order with seed 46 and the configured
+alert policy. Visiting steps out of order cannot accumulate extra confirmations.
+The tour uses a temporary Isolation Forest on synthetic data. It never runs
+serving Models A or B, contacts the monitoring API, writes history or sends
+webhooks. **Exit demo** returns to the regular dashboard, which requires the API.
+
 ## Architecture in one minute
 
 ```mermaid
