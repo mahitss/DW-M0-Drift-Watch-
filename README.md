@@ -56,8 +56,27 @@ share observations, so the p-value is illustrative.
 | --- | --- | --- |
 | What changed? | Data Drift | Inspect flagged features, adjusted p-values and PSI. |
 | Did accuracy fall? | Overview | Compare labeled windows using MAE. A missing value means unknown. |
-| Why did we alert? | Alerts | Select the same run ID, export the report and inspect the reasons. |
+| Why did we alert? | Alerts | Select a run to inspect ranked shifts, risk contributions and recommended checks. |
 | Can we predict failure? | Failure Risk | Review experimental next-window risk only on eligible labeled data. |
+
+### Investigate a recorded incident
+
+Open **Alerts → Report for run**. The analysis and downloads use the same
+stored report. Start with the recorded reasons and persistent signals,
+then follow the recommended checks. For example, check units and offsets
+when the leading numeric mean shifts by at least one reference standard
+deviation. This rule guides investigation and does not change alert policy.
+
+**Shift share** divides each flagged feature's Jensen–Shannon divergence
+by the total for flagged features with scores. Check absolute JS, PSI,
+adjusted p-values and sample counts alongside the ranking. A single flag
+can account for 100% even when the shift is small. Untested features are
+listed separately.
+
+**Model B contributions** show the signed change in experimental failure
+probability relative to replacing one monitoring input with its training
+median. These effects can overlap and cannot establish causality. Unlabeled
+uploads have no risk attribution. Selecting a report never reruns inference.
 
 ## How a run becomes an incident
 

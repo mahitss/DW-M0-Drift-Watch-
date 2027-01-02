@@ -559,3 +559,12 @@ remains APPROVED at `8999e3c`. Staging work started from `78c637e`.
   selection and reset without page exceptions. Full Compose smoke not run.
 - 230 passed, 1 skipped, 1 warning in 73.71s. Deployment paused and
   frozen Model A/B hashes unchanged.
+
+## DW-M042 | Incident analysis in Alerts
+
+- DW-M041 merged at 4003b4b. Reused the selected JSON report to explain
+  recorded reasons, rank flagged shifts by JS and show signed Model B
+  effects separately. Recommendations are read-only investigation guidance.
+- Streamlit AppTest verified historical selection and no write requests.
+  A local webhook test timed out once. The unchanged full rerun recorded
+  239 passed, 1 skipped, 1 warning in 248.73s. Deployment remains paused.
