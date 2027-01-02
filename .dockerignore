@@ -9,6 +9,9 @@
 !dashboard/
 !dashboard/**/*.py
 !dashboard/model_b_shadow.json
+!.streamlit/
+.streamlit/*
+!.streamlit/config.toml
 !configs/
 !configs/config.yaml
 .venv*

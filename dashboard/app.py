@@ -15,8 +15,9 @@ from plotly.subplots import make_subplots
 
 API = os.getenv("DRIFTWATCH_API_URL", "http://127.0.0.1:8000").rstrip("/")
 api_key = os.getenv("DRIFTWATCH_API_KEY")
-st.set_page_config(page_title="DriftWatch · Monitoring", page_icon="📡", layout="wide",
-                   initial_sidebar_state="expanded")
+tour = st.query_params.get("demo") == "1"
+st.set_page_config(page_title="DriftWatch · Guided demo" if tour else "DriftWatch · Monitoring",
+                   page_icon="📡", layout="wide", initial_sidebar_state="collapsed" if tour else "auto")
 st.markdown("""
 <style>
 .block-container {max-width:1460px;padding:3.8rem 3.2vw 4rem}
@@ -26,12 +27,25 @@ st.markdown("""
 [data-testid="stSidebar"] {border-right:1px solid #8390a432}
 [data-testid="stSidebar"] button[kind="primaryFormSubmit"],
 button[kind="primary"] {background:#08746d;border-color:#08746d;color:white}
-[role="tablist"] {gap:1.3rem}
+[role="tablist"] {gap:1rem}
+[role="tab"] {min-height:3rem}
+[role="tab"] p {font-size:.87rem}
 [role="tab"][aria-selected="true"] p {font-weight:700;color:#13988f}
 [data-baseweb="tab-highlight"] {background:#13988f}
 h1,h2,h3 {letter-spacing:-.035em}
-.dw-head {background:linear-gradient(110deg,#10243b,#103947);color:#fff;
- padding:22px 26px;display:flex;align-items:center;gap:16px;border-radius:18px}
+.dw-head {background:radial-gradient(ellipse at 70% 140%,#186865,transparent 62%),
+ linear-gradient(110deg,#0c2038,#113949);color:#fff;
+ padding:19px 24px;display:flex;align-items:center;gap:16px;border-radius:16px}
+.dw-head .state {white-space:nowrap}
+button[kind="primary"]:hover, button[kind="primary"]:active {
+ background:#075951;border-color:#075951;color:white}
+.dw-kicker {font:700 11px/1.5 sans-serif;letter-spacing:.13em;color:#148e85}
+.dw-title {font:700 clamp(23px,2.3vw,33px)/1.18 sans-serif;letter-spacing:-.04em;margin:.28rem 0}
+.dw-copy {font-size:.96rem;line-height:1.5;opacity:.86;max-width:84ch}
+.st-key-toursteps button {min-height:44px;font-variant-numeric:tabular-nums}
+.st-key-toursteps [data-testid="stHorizontalBlock"] {display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.st-key-toursteps [data-testid="stColumn"] {width:100%;min-width:0}
+.st-key-tourpanel {border-top:4px solid #12978c}
 .dw-head strong {font:700 30px/1.2 sans-serif;letter-spacing:-1.2px}
 .dw-head small {display:block;color:#b9d4df;font-size:13px;margin-top:4px}
 .dw-head .state {margin-left:auto;color:#83eed9;border:1px solid #83eed94d;
@@ -52,6 +66,7 @@ h1,h2,h3 {letter-spacing:-.035em}
 @media(max-width:760px){
  .dw-head{padding:16px;gap:10px;flex-wrap:wrap}.dw-head strong{font-size:24px}
  .dw-mark{display:none}.dw-head .state{margin-left:0}
+ .st-key-toursteps [data-testid="stHorizontalBlock"] {grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem}
  .st-key-summary [data-testid="stHorizontalBlock"] {grid-template-columns:repeat(2,minmax(0,1fr))}
  .block-container{padding-inline:1rem}
 }
@@ -733,15 +748,132 @@ def chart(frame, x, y, color):
     st.plotly_chart(fig, width="stretch")
 
 
-health = api("/health")
-ok = health["status"] == "ok"
+def move_demo(step):
+    st.session_state.tour_step = step
+
+
+def exit_demo():
+    st.query_params.pop("demo", None)
+
+
+@st.cache_data(max_entries=14, show_spinner=False)
+def demo_windows(intensity):
+    from src.monitoring.walkthrough import replay
+    return replay(intensity)
+
+
+def walkthrough():
+    from backend.pdf_report import render
+
+    step = st.session_state.get("tour_step", 0)
+    stages = ["Baseline", "Shift", "Investigate", "Recovery"]
+    for i, col in enumerate(st.container(key="toursteps").columns(4)):
+        col.button(f"0{i+1}   {stages[i]}", key=f"step_{i}", width="stretch",
+                   type="primary" if i == step else "secondary", on_click=move_demo, args=(i,))
+
+    reference, windows = demo_windows(st.session_state.get("tour_strength", 1.5))
+    selected = windows[step]
+    report, analysis = selected["report"], selected["analysis"]
+    run, alert = report["run"], report["alert"]
+    level = alert["level"]
+    title, copy = [
+        ("What does normal look like?", "Compare 240 hourly observations with the reference. "
+         "Daily peaks are expected. Watch what happens when demand starts climbing."),
+        ("Introduce a gradual shift", "Demand rises through this window. Temperature moves by 30% of "
+         "the same standardized shift. Set the intensity to zero to test a control."),
+        ("Which signals explain the decision?", "The shift now lasts a full window. DriftWatch checks "
+         "for repeated signals before escalating. Inspect the feature ranking below."),
+        ("Did the signal clear?", "Return to the original data distribution. Compare the last "
+         "decision with the previous window and download the investigation for review."),
+    ][step]
+    st.html(f'<div class="dw-kicker">WINDOW 0{step+1} / 04</div>'
+            f'<div class="dw-title">{title}</div><div class="dw-copy">{copy}</div>')
+    plot, panel = st.columns([2.1, 1], gap="medium")
+    with panel.container(border=True, key="tourpanel"):
+        badge(level)
+        message = {"NORMAL": "No active signals", "INFO": "First signal",
+                   "WARNING": "Repeated signal", "RECOVERY": "Signals cleared"}
+        st.markdown("**" + message.get(level, level) + "**")
+        st.caption("Signals · " + (", ".join(alert["reasons"]) or "none") +
+                   "  \nConfirmed · " + (", ".join(alert["confirmed"]) or "none"))
+        st.slider("Shift intensity (σ)", 0., 3., 1.5, .25, key="tour_strength",
+                  help="Changes windows 2 and 3. Every step is recalculated in chronological order.")
+        if step < 3:
+            st.button(["Introduce shift", "Investigate signals", "Check recovery"][step],
+                      type="primary", width="stretch", on_click=move_demo, args=(step+1,))
+        else:
+            st.download_button("Download incident PDF", render(windows[2]["report"],
+                               [w["report"]["alert"] for w in windows[2::-1]]),
+                               "driftwatch-synthetic-window-3.pdf", "application/pdf",
+                               type="primary", width="stretch", on_click="ignore")
+            st.caption("Synthetic window 3 · Illustrative timestamps")
+        left, right = st.columns(2)
+        left.button("Back", disabled=step == 0, on_click=move_demo, args=(step-1,), width="stretch")
+        right.button("Restart", on_click=start_demo, width="stretch")
+    with plot.container(border=True):
+        feature = st.segmented_control("Compare feature", list(reference), default="Demand",
+                                       key="tour_feature", label_visibility="collapsed") or "Demand"
+        fig = go.Figure()
+        for label, values, color in [("Reference", reference[feature], "#6289c5"),
+                                     ("Window " + str(step+1), selected["frame"][feature], "#089487")]:
+            hourly = values.groupby(values.index % 24).mean()
+            fig.add_scatter(x=hourly.index, y=hourly, name=label, mode="lines+markers",
+                            line=dict(color=color, width=3), marker_size=5,
+                            hovertemplate="%{y:.2f}")
+        fig.update_layout(height=265, hovermode="x unified", margin=dict(l=8, r=12, t=34, b=5),
+                          legend=dict(orientation="h", y=1.18), yaxis_title=feature,
+                          xaxis=dict(title="Hour of day", tickvals=[0, 4, 8, 12, 16, 20, 23]))
+        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+        st.caption("Hourly means · Tests use all 1,200 reference rows and 240 current rows.")
+    cards = st.container(key="summary").columns(4)
+    cards[0].metric("Flagged features", f"{analysis['flagged']} / 3")
+    cards[1].metric("Maximum PSI", f"{run['metrics']['max_psi']:.3f}")
+    cards[2].metric("Anomaly rate", f"{run['metrics']['anomaly_rate']:.1%}")
+    cards[3].metric("Alert decision", level.title())
+    if step == 2:
+        st.subheader("Investigation")
+        for f in analysis["contributions"]:
+            st.progress(float(f["share"]), text=f"{f['name']} · {f['share']:.1%} of flagged JS divergence")
+        for action in analysis["actions"]:
+            st.write("• " + action)
+        st.caption("Distribution shifts are evidence for investigation. They cannot prove forecast failure.")
+    if step == 3:
+        st.subheader("Decision history")
+        st.dataframe([{"Window": i+1, "Stage": stages[i], "Drift": w["report"]["run"]["status"],
+                       "Alert": w["report"]["alert"]["level"],
+                       "Signals": ", ".join(w["report"]["alert"]["reasons"]) or "None"}
+                      for i, w in enumerate(windows)], width="stretch", hide_index=True)
+    with st.expander("How the detector reached this decision"):
+        st.caption("KS compares distributions. The Benjamini–Hochberg correction accounts for "
+                   "multiple tests. Isolation Forest scores unusual combinations separately.")
+        st.dataframe(pd.DataFrame(report["features"])[["name", "status", "statistic", "q_value", "psi", "js"]],
+                     hide_index=True, width="stretch")
+    st.caption("Isolated simulation · No saved runs, webhooks or serving model predictions.")
+    st.button("Exit demo", on_click=exit_demo)
+
+
+def start_demo():
+    st.session_state.update(tour_step=0, tour_strength=1.5, tour_feature="Demand")
+    st.query_params["demo"] = "1"
+
+
+if not tour:
+    st.sidebar.button("Guided demo", icon=":material/play_circle:", on_click=start_demo, width="stretch")
+    health = api("/health")
+    ok = health["status"] == "ok"
+subtitle = "Guided demo &nbsp; / &nbsp; Bike rental demand" if tour else "Model monitoring &nbsp; / &nbsp; Operations"
+state = "Synthetic data" if tour else ("API online" if ok else "API degraded")
 st.html(f"""
 <div class="dw-head">
   <div class="dw-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-  <div><strong>DriftWatch</strong><small>Forecast monitoring &nbsp; / &nbsp; Batch comparison</small></div>
-  <span class="state {'' if ok else 'degraded'}">● &nbsp; API {'online' if ok else 'degraded'}</span>
+  <div><strong>DriftWatch</strong><small>{subtitle}</small></div>
+  <span class="state {'' if tour or ok else 'degraded'}">● &nbsp; {state}</span>
 </div>
 """)
+if tour:
+    walkthrough()
+    st.stop()
+
 if health["auth_enabled"] and not api_key:
     api_key = st.sidebar.text_input("API key", type="password")
     if not api_key:
@@ -759,7 +891,8 @@ with st.sidebar:
         scenario = st.selectbox("Scenario", ["normal", "gradual", "sudden", "concept", "recovery"])
         window = st.slider("Window · 200 observations", 1, 12, 1)
         labeled = st.checkbox("Include observed counts", value=True)
-        if st.form_submit_button("Run monitoring", type="primary", width="stretch"):
+        if st.form_submit_button("Run monitoring", type="primary", width="stretch",
+                                 disabled=not health["dataset"] or not health["model_a"]):
             with st.spinner("Evaluating against Train…"):
                 result = api("/monitor/run", dict(scenario=scenario, window=window, labeled_mode=labeled))
             st.session_state["drift_run"] = result["id"]
@@ -769,7 +902,7 @@ with st.sidebar:
     st.divider()
     st.caption("Alert webhook · " + ("Enabled" if health["webhook_enabled"] else "Disabled"))
     if not health["dataset"] or not health["model_a"]:
-        st.warning("Replay requires hour.csv and Model A.")
+        st.caption("Replay requires hour.csv and Model A. The guided demo and CSV comparisons are available.")
 
 uploaded = st.session_state.pop("uploaded_run", None)
 if uploaded:
@@ -810,8 +943,12 @@ if overview.open:
             </div>""")
         else:
             st.subheader("Start monitoring")
-            st.info("Choose Run monitoring in the sidebar for a bike replay, or open Data Drift "
-                    "to compare two numeric CSVs. Each run adds one point to the timeline.")
+            with st.container(border=True):
+                st.markdown("**See how a shift becomes an alert**")
+                st.caption("Explore four synthetic windows, adjust the signal and download a sample PDF. "
+                           "The demo leaves monitoring history untouched.")
+                st.button("Start guided demo", type="primary", on_click=start_demo)
+            st.caption("For a recorded run, use the sidebar replay or compare CSVs in Data Drift.")
         cards = st.container(key="summary").columns(4)
         cards[0].metric("Recorded runs", first["total"])
         measures = latest["metrics"] if latest else {}
