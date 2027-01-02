@@ -47,11 +47,23 @@ def export(engine, key, fmt):
         raise HTTPException(404, "Run not found")
     with engine.connect() as conn:
         run = Run(id=key, **conn.scalar(select(db.runs.c.payload).where(db.runs.c.id == key)))
-        event = conn.execute(select(db.alerts).where(db.alerts.c.run_id == key)).one()
+        if fmt == "pdf":
+            history = conn.execute(
+                select(db.alerts).join(db.runs, db.runs.c.id == db.alerts.c.run_id)
+                .where(db.runs.c.source == run.source, db.runs.c.id <= key)
+                .order_by(db.runs.c.id.desc()).limit(10)).all()
+            event = history[0]
+        else:
+            event = conn.execute(select(db.alerts).where(db.alerts.c.run_id == key)).one()
     alert = dict(id=event.id, run_id=key, resolved_at=event.resolved_at, **event.payload)
     headers = {"Content-Disposition": f'attachment; filename="driftwatch-{key}.{fmt}"',
                "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
-    if fmt == "json":
-        return JSONResponse(dict(run=run.model_dump(), alert=alert,
-                                 features=[f.model_dump() for f in features]), headers=headers)
+    if fmt in {"json", "pdf"}:
+        report = dict(run=run.model_dump(), alert=alert, features=[f.model_dump() for f in features])
+        if fmt == "pdf":
+            from .pdf_report import render
+
+            events = [dict(run_id=h.run_id, resolved_at=h.resolved_at, **h.payload) for h in history]
+            return Response(render(report, events), media_type="application/pdf", headers=headers)
+        return JSONResponse(report, headers=headers)
     return Response(markdown(run, features, alert), media_type="text/markdown", headers=headers)

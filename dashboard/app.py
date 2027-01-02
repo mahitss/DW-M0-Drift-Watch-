@@ -91,7 +91,7 @@ def api(path, body=None, *, files=None, download=False):
 
 def exports(ids, location):
     report = None
-    left, md, js = st.columns([2, 1, 1], vertical_alignment="bottom")
+    left, md, js, pdf = st.columns([2, 1, 1, 1], vertical_alignment="bottom")
     selected = left.selectbox("Report for run", ids, key=f"{location}_run",
                               format_func=lambda i: f"Run #{i}")
     for col, fmt, label, mime in [(md, "md", "Markdown", "text/markdown"),
@@ -101,6 +101,18 @@ def exports(ids, location):
             report = json.loads(content)
         col.download_button(f"Export {label}", content, f"driftwatch-{selected}.{fmt}",
                             mime=mime, key=f"{location}-{fmt}", on_click="ignore", width="stretch")
+    # Streamlit invokes this on a download thread. Capture this session's
+    # credentials and selection without calling any Streamlit APIs there.
+    client = connection(API)
+    headers = {"X-API-Key": api_key} if api_key else {}
+
+    def download_pdf():
+        response = client.get(f"/monitor/runs/{selected}/report?format=pdf", headers=headers)
+        return response.raise_for_status().content
+
+    pdf.download_button("Export PDF", download_pdf, f"driftwatch-{selected}.pdf",
+                        mime="application/pdf", key=f"{location}-pdf-{selected}",
+                        on_click="ignore", width="stretch")
     return report
 
 

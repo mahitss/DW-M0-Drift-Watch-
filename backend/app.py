@@ -260,7 +260,7 @@ async def process_csv(request, fields):
 
 
 @app.get("/monitor/runs/{run_id}/report")
-def report(run_id: int, format: Literal["md", "json"] = "md") -> Response:
+def report(run_id: int, format: Literal["md", "json", "pdf"] = "md") -> Response:
     return reports.export(app.state.db, run_id, format)
 
 
