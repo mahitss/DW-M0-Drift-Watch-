@@ -89,14 +89,104 @@ def api(path, body=None, *, files=None, download=False):
 
 
 def exports(ids, location):
+    report = None
     left, md, js = st.columns([2, 1, 1], vertical_alignment="bottom")
     selected = left.selectbox("Report for run", ids, key=f"{location}_run",
                               format_func=lambda i: f"Run #{i}")
     for col, fmt, label, mime in [(md, "md", "Markdown", "text/markdown"),
                                   (js, "json", "JSON", "application/json")]:
         content = api(f"/monitor/runs/{selected}/report?format={fmt}", download=True)
+        if fmt == "json" and location == "alerts":
+            report = json.loads(content)
         col.download_button(f"Export {label}", content, f"driftwatch-{selected}.{fmt}",
                             mime=mime, key=f"{location}-{fmt}", on_click="ignore", width="stretch")
+    return report
+
+
+def incident_view(report):
+    from src.explainability.incident import analyze_incident
+
+    run = report["run"]
+    decision, risk, metrics = run["decision"], run["risk"], run["metrics"]
+    analysis = analyze_incident(report)
+    ranked = analysis["contributions"]
+    st.subheader(f"Incident analysis · Run #{run['id']}")
+    st.caption(f"{run['source']} · Window {run['window']} · {run['rows']:,} rows · "
+               + ("Resolved" if report["alert"]["resolved_at"] else "Recorded"))
+    left, right = st.columns([1, 2])
+    with left.container(border=True):
+        badge(decision["level"])
+        st.markdown("**Recorded signals**")
+        st.write(", ".join(decision["reasons"]) or "None")
+        if decision["confirmed"]:
+            st.caption("Persistent signals · " + ", ".join(decision["confirmed"]))
+        for label, key, fmt in [
+            ("Missing", "missing_rate", ".2%"), ("Range errors", "range_error_count", ".0f"),
+            ("Anomaly rate", "anomaly_rate", ".2%"), ("Rows scored", "scored_count", ".0f"),
+            ("Window MAE", "rolling_mae", ".2f"),
+        ]:
+            value = metrics.get(key)
+            if value is not None:
+                st.write(f"{label} · **{value:{fmt}}**")
+    with right.container(border=True):
+        st.markdown("**Recommended checks**")
+        if ranked:
+            st.caption("Start with the largest flagged distribution shift")
+            st.text(ranked[0]["name"])
+        for i, action in enumerate(analysis["actions"], 1):
+            st.write(f"{i}. {action}")
+        st.caption("These checks investigate possible causes. A shifted distribution alone "
+                   "does not establish why an incident occurred.")
+
+    st.markdown("**Ranked drift evidence**")
+    st.caption(f"{analysis['flagged']} flagged · {analysis['untested']} untested · "
+               f"{len(report['features'])} features in this report")
+    if ranked:
+        rows = []
+        for f in ranked:
+            rows.append({
+                "Feature": f["name"], "Shift share": None if f["share"] is None else 100*f["share"],
+                "JS (bits)": f["js"], "Severity": f["severity"], "BH q": f["q_value"],
+                "PSI": f["psi"], "Test": "KS" if f["test"] == "ks" else "χ²",
+                "Statistic": f["statistic"], "Reference mean": f["reference_mean"],
+                "Current mean": f["current_mean"], "Reference n": f["reference_n"],
+                "Current n": f["current_n"], "Sparse counts": f.get("sparse_expected"),
+            })
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", column_config={
+            "Shift share": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.1f%%"),
+            "BH q": st.column_config.NumberColumn(format="%.3g"),
+            "JS (bits)": st.column_config.NumberColumn(format="%.4g"),
+        })
+        st.caption("Share = feature Jensen–Shannon divergence divided by the total across "
+                   "flagged features with JS scores. Correlated features may overlap. "
+                   "BH q is the adjusted p-value. A large share can reflect a small absolute shift.")
+    elif not report["features"] or analysis["untested"] == len(report["features"]):
+        st.info("No tested features are available for this run.")
+    elif not analysis["flagged"]:
+        st.info("No tested feature was flagged. Other signals can still trigger an alert.")
+    if analysis["flagged"] > len(ranked):
+        st.warning("Some flagged features lack JS scores and cannot be ranked.")
+    if analysis["untested"]:
+        with st.expander("Untested features and sample counts"):
+            st.dataframe([{"Feature": f["name"], "Reference n": f["reference_n"],
+                           "Current n": f["current_n"]} for f in report["features"]
+                          if f["drift"] is None], hide_index=True, width="stretch")
+
+    st.markdown("**Model B risk contributions**  :orange-badge[EXPERIMENTAL]")
+    if analysis["effects"]:
+        st.caption(f"Stored risk {risk['probability']:.2%} · Ranked by absolute effect. "
+                   "Each bar shows the original probability minus the probability after replacing "
+                   "one input with its training median. Effects do not add up to total risk.")
+        names, effects = zip(*reversed(analysis["effects"]))
+        fig = go.Figure(go.Bar(y=names, x=[100*v for v in effects], orientation="h",
+                               marker_color=["#cc6645" if v > 0 else "#16816b" for v in effects],
+                               hovertemplate="%{y} · %{x:+.3f} pp<extra></extra>"))
+        fig.update_layout(height=120 + 26*len(names), margin=dict(t=8, b=12, r=16, l=8),
+                          xaxis_title="Change in failure probability (percentage points)")
+        st.plotly_chart(fig, width="stretch")
+    else:
+        st.caption(f"No stored input effects for this run · {risk['status']}")
+    st.divider()
 
 
 def history(path, label):
@@ -670,7 +760,9 @@ if alerts.open:
             offset = alert_page["offset"]
             selected = run_page if offset == run_page["offset"] else api(f"/monitor/runs?offset={offset}")
             timeline(selected, "alert-history")
-            exports([event["run_id"] for event in events], "alerts")
+            report = exports([event["run_id"] for event in events], "alerts")
+            incident_view(report)
+            st.markdown("**All decisions on this page**")
         if not events:
             st.info("No decisions recorded.")
         for event in events:
