@@ -119,7 +119,7 @@ def choose(fit, calibration, selection):
     return min(choices, key=lambda entry: entry[0])[1:]
 
 
-def run():
+def study_inputs():
     cfg = yaml.safe_load(Path("configs/config.yaml").read_text(encoding="utf-8"))
     policy = cfg["risk"]
     csv = Path("data/raw/hour.csv")
@@ -139,6 +139,13 @@ def run():
     base = val.frame.iloc[:SIZE]
     baseline = float((base.cnt - predict(pd.concat([ref.tail(SIZE), base])).iloc[SIZE:]).abs().mean())
     print("EXPERIMENTAL baseline", baseline, flush=True)
+    return cfg, train, val, test, predict, baseline
+
+
+def run():
+    cfg, train, val, test, predict, baseline = study_inputs()
+    policy = cfg["risk"]
+    ref = train.frame
     seeds = np.random.SeedSequence(SEED).spawn(4)
 
     def replay(stage, block, seed, repetitions, comparator=None):
