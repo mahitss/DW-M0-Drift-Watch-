@@ -37,7 +37,7 @@ class SlidingWindow:
             hits.append(now)
 
 
-INGEST = {"/monitor/run", "/monitor/upload", "/monitor/compare"}
+INGEST = {"/monitor/run", "/monitor/upload", "/monitor/compare", "/monitor/streams"}
 
 
 class Access:

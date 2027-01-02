@@ -79,7 +79,7 @@ def api(path, body=None, *, files=None, download=False):
             st.error("API key missing or rejected. Check your key.")
         elif exc.response.status_code == 429:
             st.warning(f"Monitoring limit reached. Retry in {exc.response.headers['Retry-After']} seconds.")
-        elif files and exc.response.status_code in (413, 422):
+        elif files and exc.response.status_code in (409, 413, 422):
             st.error(exc.response.json()["detail"])
         else:
             st.error(f"API returned {exc.response.status_code} for {path}. Check local artifacts and input.")
@@ -427,6 +427,92 @@ def reset_simulation():
                             sim_spikes=0, sim_seed=41)
 
 
+def stream_dashboard():
+    import re
+    from urllib.parse import urlencode
+
+    st.subheader("Dataset & model monitoring")
+    st.caption("External regression predictions · One reference and alert history per dataset / model version")
+    message = st.session_state.pop("stream_saved", None)
+    if message:
+        st.success(message)
+    with st.expander("Record a prediction batch"):
+        st.write("Use numeric CSVs with matching input columns and a complete **prediction** column. "
+                 "Add **actual** to the current CSV for MAE and RMSE. Use the same target units.")
+        st.caption("Supply the identical reference file each time. At least 200 observed values per "
+                   "reference column. Only aggregates and fingerprints are stored. "
+                   "Submissions create real monitoring decisions and may trigger webhooks.")
+        left, right = st.columns(2)
+        dataset = left.text_input("Dataset ID", placeholder="rentals", max_chars=48)
+        model = right.text_input("Model version", placeholder="forest-v2", max_chars=48)
+        valid = all(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}", v) for v in (dataset, model))
+        if dataset and model and not valid:
+            st.warning("Start IDs with a letter or digit. Only letters, digits, dots, hyphens and underscores.")
+        stream_key = f"{dataset}:{model}" if valid else "unset"
+        reference = left.file_uploader("Model reference CSV", type=["csv"], max_upload_size=5,
+                                       key=f"reference:{stream_key}", disabled=not valid)
+        batch = right.file_uploader("Prediction batch CSV", type=["csv"], max_upload_size=5,
+                                    key=f"batch:{stream_key}:{st.session_state.get('batch_revision', 0)}",
+                                    disabled=not valid)
+        if st.button("Record model batch", disabled=not (valid and reference and batch), type="primary"):
+            query = urlencode(dict(dataset=dataset, model=model))
+            run = api(f"/monitor/streams?{query}", files={
+                "reference_file": ("reference.csv", reference.getvalue(), "text/csv"),
+                "current_file": ("batch.csv", batch.getvalue(), "text/csv")})
+            st.session_state["stream_saved"] = f"Saved run #{run['id']} · Batch {run['window']}"
+            st.session_state["batch_revision"] = st.session_state.get("batch_revision", 0) + 1
+            st.rerun()
+
+    _, page = history("/monitor/streams", "Streams")
+    entries = {f"{s['dataset']} / {s['model']}": s for s in page["items"]}
+    if not entries:
+        st.info("Record a prediction batch above to start tracking a model.")
+        return
+    st.markdown("**Latest batch per stream**")
+    rows = []
+    for label, item in entries.items():
+        run = item["latest"]
+        m = run["metrics"]
+        rows.append({"Stream": label, "Run": run["id"], "Batch": run["window"],
+                     "Alert": run["decision"]["level"], "Drift": run["status"],
+                     "Prediction PSI": m["prediction_psi"], "Flagged": int(m["drifting_feature_count"]),
+                     "MAE": m["rolling_mae"], "RMSE": m["rmse"], "Labels": int(m["label_count"]),
+                     "Rows": run["rows"], "Reference SHA-256": item["reference_sha256"]})
+    st.dataframe(rows, hide_index=True, width="stretch")
+    labels = st.multiselect("Compare streams on this page", list(entries), default=list(entries)[:2],
+                            max_selections=5)
+    if not labels:
+        return
+    cohorts = {(entries[k]["dataset"], entries[k]["evaluation_sha256"]) for k in labels}
+    if len(cohorts) > 1:
+        st.warning("Latest batches differ in dataset, ordered inputs or labels. "
+                   "Do not rank their errors against one another.")
+    elif len(labels) > 1 and all(entries[k]["latest"]["metrics"]["label_count"] for k in labels):
+        st.caption("Latest batches match on dataset, ordered inputs and labels. Verify target units.")
+    field = st.radio("Trend", ["Prediction PSI", "Maximum PSI", "Flagged share", "MAE", "RMSE"],
+                     horizontal=True)
+    metric = {"Prediction PSI": "prediction_psi", "Maximum PSI": "max_psi",
+              "Flagged share": "drifting_feature_share", "MAE": "rolling_mae", "RMSE": "rmse"}[field]
+    fig = go.Figure()
+    for label in labels:
+        item = entries[label]
+        params = urlencode(dict(dataset=item["dataset"], model=item["model"], limit=50))
+        points = list(reversed(api(f"/monitor/runs?{params}")["items"]))
+        if any(p["metrics"][metric] is not None for p in points):
+            fig.add_scatter(name=label, x=[p["window"] for p in points],
+                            y=[p["metrics"][metric] for p in points], mode="lines+markers",
+                            customdata=[p["id"] for p in points], connectgaps=False,
+                            hovertemplate="Batch %{x} · Run #%{customdata}<br>%{y:.4g}")
+        else:
+            st.caption(f"{label} · {field} unavailable")
+    if fig.data:
+        fig.update_layout(height=340, xaxis_title="Batch within stream", yaxis_title=field,
+                          legend=dict(orientation="h"), margin=dict(t=15, b=10))
+        st.plotly_chart(fig, width="stretch")
+    st.caption("Latest 50 batches per stream, ordered by submission. Batch numbers do not imply "
+               "matching time periods. Missing values are unscored. See Alerts for per-run evidence.")
+
+
 def playground():
     import numpy as np
     import yaml
@@ -586,8 +672,8 @@ with st.sidebar:
     first, run_page = history("/monitor/runs", "Runs")
 runs = run_page["items"]
 latest = first["items"][0] if first["items"] else None
-overview, drift, lab, perf, risk, alerts, generalization = st.tabs(
-    ["Overview", "Data Drift", "Playground", "Performance & Model A", "Failure Risk (Experimental)", "Alerts",
+overview, drift, streams, lab, perf, risk, alerts, generalization = st.tabs(
+    ["Overview", "Data Drift", "Streams", "Playground", "Performance & Model A", "Failure Risk (Experimental)", "Alerts",
      "Generalization Benchmark"], key="workspace", on_change="rerun")
 if overview.open or perf.open:
     models = {m["name"]: m for m in api("/models")}
@@ -681,7 +767,7 @@ if drift.open:
                                format_func=lambda i: f"#{i} · {by_id[i]['source']} · window {by_id[i]['window']}")
             current = by_id[key]
             badge(current["status"])
-            if current["source"] in {"custom_csv", "custom_pair"}:
+            if current["source"] in {"custom_csv", "custom_pair"} or current.get("source_type") == "model_stream":
                 metrics = current["metrics"]
                 if current["source"] == "custom_pair":
                     st.caption("Model B · UNAVAILABLE_CUSTOM_PAIR · Unlabeled comparison")
@@ -778,6 +864,10 @@ if alerts.open:
                     if right.button("Resolve", key=f"resolve_{event['id']}"):
                         api(f"/alerts/{event['id']}/resolve", {})
                         st.rerun()
+
+if streams.open:
+    with streams:
+        stream_dashboard()
 
 if lab.open:
     with lab:

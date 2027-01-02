@@ -153,11 +153,12 @@ def metric_values(engine: Engine):
             .label("attempts"))).one()
 
 
-def history(engine: Engine, limit: int, offset: int) -> Page[Run]:
+def history(engine: Engine, limit: int, offset: int, source: str | None = None) -> Page[Run]:
     with engine.connect() as conn:
         # Count and rows must observe the same snapshot, including an empty page.
-        count = select(func.count().label("total")).select_from(runs).subquery()
-        page = (select(runs.c.id, runs.c.payload).order_by(runs.c.id.desc())
+        scope = runs.c.source == source if source is not None else true()
+        count = select(func.count().label("total")).select_from(runs).where(scope).subquery()
+        page = (select(runs.c.id, runs.c.payload).where(scope).order_by(runs.c.id.desc())
                 .limit(limit).offset(offset).subquery())
         query = (select(count.c.total, page.c.id, page.c.payload)
                  .select_from(count.outerjoin(page, true())).order_by(page.c.id.desc()))

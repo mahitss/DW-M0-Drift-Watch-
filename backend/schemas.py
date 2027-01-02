@@ -150,7 +150,7 @@ class Decision(Contract):
 
 
 class Run(Contract):
-    source_type: Literal["custom_pair"] | None = None
+    source_type: Literal["custom_pair", "model_stream"] | None = None
     model_b_status: Literal["UNAVAILABLE_CUSTOM_BATCH", "UNAVAILABLE_CUSTOM_PAIR"] | None = None
     id: int
     created_at: str
@@ -163,6 +163,14 @@ class Run(Contract):
     metrics: dict[str, float | None]
     risk: Risk
     decision: Decision
+
+
+class StreamSnapshot(Contract):
+    dataset: str
+    model: str
+    reference_sha256: str
+    evaluation_sha256: str
+    latest: Run
 
 
 class Feature(Contract):
