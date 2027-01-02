@@ -24,7 +24,7 @@ from src.models import colab_bundle
 from . import db, service, streams, upload, reports, webhooks
 from .auth import Access
 from .schemas import (Alert, BenchmarkModel, ColabComparison, Delivery, DigitsBenchmark, Feature, Health, Latest, Model, Page,
-                      Readiness, Request, Run, StreamSnapshot)
+                      LivePoint, Readiness, Request, Run, StreamSnapshot)
 
 
 logger = logging.getLogger("driftwatch.http")
@@ -235,6 +235,16 @@ async def monitor_stream(request: HTTPRequest, dataset: str = Query(pattern=stre
                                   model, files, app.state.hooks.url is not None)
     app.state.hooks.notify(run)
     return run
+
+
+@app.get("/monitor/live")
+def live(response: Response, source: list[str] | None = Query(None, max_length=5),
+         depth: int = Query(20, ge=1, le=50)) -> list[LivePoint]:
+    """Newest first across pinned sources or the five most recently active sources."""
+    if source and any(not s or len(s) > 104 for s in source):
+        raise HTTPException(422, "Invalid monitoring source.")
+    response.headers["Cache-Control"] = "no-store"
+    return db.live_points(app.state.db, source or [], depth)
 
 
 @app.get("/monitor/streams")

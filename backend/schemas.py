@@ -165,6 +165,21 @@ class Run(Contract):
     decision: Decision
 
 
+class LivePoint(Contract):
+    run_id: int
+    source: str
+    window: int
+    created_at: str
+    status: Status
+    max_psi: float | None
+    prediction_psi: float | None
+    drifting_feature_share: float | None
+    anomaly_rate: float | None
+    level: Level
+    reasons: list[str]
+    resolved_at: str | None
+
+
 class StreamSnapshot(Contract):
     dataset: str
     model: str

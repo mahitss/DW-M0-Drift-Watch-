@@ -54,11 +54,39 @@ share observations, so the p-value is illustrative.
 
 | Question | Where to look | What to check |
 | --- | --- | --- |
+| What is happening now? | Live | Follow drift, open alerts and recoveries across five sources. |
 | What changed? | Data Drift | Inspect flagged features, adjusted p-values and PSI. |
 | Which model changed? | Streams | Compare prediction PSI, feature drift and labeled regression errors. |
 | Did accuracy fall? | Overview | Compare labeled windows using MAE. A missing value means unknown. |
 | Why did we alert? | Alerts | Select a run to inspect ranked shifts, risk contributions and recommended checks. |
 | Can we predict failure? | Failure Risk | Review experimental next-window risk only on eligible labeled data. |
+
+### Watch incoming batches
+
+Open **Live** while another client submits monitoring batches. By default
+the dashboard polls every 10 seconds for the five most recently active
+sources. Choose 5, 10, 30 or 60 seconds, switch off **Auto-refresh** to pause
+the timer or use **Refresh now**. Leaving the Live tab stops polling.
+This is near-real-time polling of committed results. It does not collect
+input data, rerun models, submit batches or resolve alerts.
+
+Pin up to five source IDs to keep quieter streams visible. The picker
+suggests recent sources and up to 200 named streams. You can enter an
+exact ID such as `stream:rentals-v1:forest-v2` or `batch:default`. Scenario
+runs and unnamed CSV uploads are grouped by source, even when their
+underlying datasets differ. Use named streams for independent histories.
+
+The chart uses recorded UTC time and the latest 20 runs per source.
+Check maximum PSI, prediction PSI, flagged share or anomaly rate. Missing
+measurements are unscored. The unresolved count includes INFO, WARNING and
+CRITICAL decisions in this history only. A recovery does not acknowledge
+an earlier record. Check the recorded timestamps when ingestion is quiet.
+
+The read-only endpoint accepts repeated `source` parameters and a per-source
+`depth` from 1 to 50. For example,
+`GET /monitor/live?source=batch:a&source=batch:b&depth=10`. It requires a
+read or admin key when authentication is enabled. Each timer tick requests
+one uncached snapshot. The public reverse-proxy allowlist is unchanged.
 
 ### Investigate a recorded incident
 
