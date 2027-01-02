@@ -28,7 +28,7 @@ def main():
         password = page.get_by_label("API key", exact=True)
         password.fill(key)
         password.press("Enter")
-        expect(page.get_by_role("tab")).to_have_count(7, timeout=90000)
+        expect(page.get_by_role("tab")).to_have_count(8, timeout=90000)
         page.get_by_role("tab", name="Playground").click()
         expect(page.locator('[data-testid="stPlotlyChart"]')).to_have_count(2)
         page.get_by_role("button", name="Reset to reference").click()
@@ -44,7 +44,7 @@ def main():
         })
         page.get_by_role("button", name="Monitor CSV").click()
         page.get_by_text("Recorded CSV run #1", exact=True).wait_for()
-        print("Authenticated Chromium / 7 tabs / Playground reset / CSV run #1")
+        print("Authenticated Chromium / 8 tabs / Playground reset / CSV run #1")
         for tab, label in [("Overview", "Markdown"), ("Alerts", "JSON")]:
             page.get_by_role("tab", name=tab, exact=True).click()
             panel = page.get_by_role("tabpanel").filter(visible=True)

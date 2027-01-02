@@ -55,6 +55,7 @@ share observations, so the p-value is illustrative.
 | Question | Where to look | What to check |
 | --- | --- | --- |
 | What changed? | Data Drift | Inspect flagged features, adjusted p-values and PSI. |
+| Which model changed? | Streams | Compare prediction PSI, feature drift and labeled regression errors. |
 | Did accuracy fall? | Overview | Compare labeled windows using MAE. A missing value means unknown. |
 | Why did we alert? | Alerts | Select a run to inspect ranked shifts, risk contributions and recommended checks. |
 | Can we predict failure? | Failure Risk | Review experimental next-window risk only on eligible labeled data. |
@@ -195,7 +196,7 @@ Use distinct, nonempty printable ASCII keys without outer whitespace.
 | --- | --- |
 | `DRIFTWATCH_API_KEY` | Admin access to all routes, including alert resolution and webhook administration |
 | `DRIFTWATCH_READ_API_KEY` | GET routes including metrics, excluding webhook deliveries |
-| `DRIFTWATCH_INGEST_API_KEY` | POST to `/monitor/run`, `/monitor/upload` and `/monitor/compare` only |
+| `DRIFTWATCH_INGEST_API_KEY` | POST to `/monitor/run`, `/monitor/upload`, `/monitor/compare` and `/monitor/streams` only |
 
 Use `/health` for liveness and `/ready` for database and artifact availability.
 The runs and alerts endpoints return pages with `items`, `total`, `limit` and
@@ -340,6 +341,52 @@ Drift needs 200 observed values per feature in each sample. Isolation Forest
 fits on complete reference rows and scores complete current rows. Missing
 scores are unavailable, never assumed to be zero. Model B is unavailable
 for pairs. Use the report controls to download aggregate evidence.
+
+## Monitor multiple datasets and models
+
+Open **Streams → Record a prediction batch**. Enter a dataset ID such as
+`rentals-v1` and a model version such as `forest-v2`. Each pair has its own
+reference fingerprint, batch sequence and alert streaks. IDs are case
+sensitive, start with a letter or digit and allow up to 48 ASCII letters,
+digits, underscores, dots or hyphens. Use public identifiers without secrets.
+All streams share the application's existing access scopes.
+
+1. Supply a numeric reference CSV with the model's historical `prediction`
+   and any numeric inputs. Use at least 200 observed values per column.
+2. Provide the current CSV with the same columns. Optionally add `actual`
+   for regression errors. Use lowercase reserved names. Predictions must
+   be complete. Blank labels are excluded from MAE and RMSE. Neither drift
+   nor anomaly scoring sees `actual`. Exclude identifiers, timestamps,
+   other target columns and the blocked bike-sharing columns.
+3. Submit once per batch, in chronological order. Submissions are append-only
+   and can trigger real alerts and webhooks. The first submission pins the
+   exact reference bytes by SHA-256. Resubmit the identical file each time
+   or use a new versioned ID. Even a line-ending change yields HTTP 409.
+   Raw uploads and model binaries are not stored.
+4. Repeat with another model's predictions and corresponding reference.
+   Compare up to five streams per page over their latest 50 batches.
+   **Prediction PSI** measures output shift. **Maximum PSI** and **flagged
+   share** include predictions and inputs. The normal alert policy tracks
+   drift, anomalies and quality. External-model error metrics are descriptive.
+   Model B does not score these streams.
+
+The latest-batch comparison checks the dataset ID and a fingerprint of
+ordered numeric inputs and labels, excluding predictions. Verify row identity,
+target definition and units separately. Historical batch numbers are local
+to each stream. Open **Alerts** for run-specific evidence.
+
+The local API accepts the same two multipart fields and file limits as
+`/monitor/compare`. For example, with authentication disabled on loopback,
+
+```sh
+curl -F "reference_file=@reference.csv;type=text/csv" -F "current_file=@current.csv;type=text/csv" "http://127.0.0.1:8000/monitor/streams?dataset=rentals-v1&model=forest-v2"
+curl "http://127.0.0.1:8000/monitor/streams?limit=50&offset=0"
+curl "http://127.0.0.1:8000/monitor/runs?dataset=rentals-v1&model=forest-v2"
+```
+
+Use an admin key for the dashboard when authentication is enabled. Read
+keys can compare histories and ingest keys can append batches. The public
+Caddy allowlist remains unchanged.
 
 ## Optional alert webhook
 

@@ -21,10 +21,10 @@ from sqlalchemy.exc import SQLAlchemyError
 from src.data import second_dataset
 from src.models import colab_bundle
 
-from . import db, service, upload, reports, webhooks
+from . import db, service, streams, upload, reports, webhooks
 from .auth import Access
 from .schemas import (Alert, BenchmarkModel, ColabComparison, Delivery, DigitsBenchmark, Feature, Health, Latest, Model, Page,
-                      Readiness, Request, Run)
+                      Readiness, Request, Run, StreamSnapshot)
 
 
 logger = logging.getLogger("driftwatch.http")
@@ -211,16 +211,36 @@ async def upload_csv(request: HTTPRequest) -> Run:
 PAIR = ("reference_file", "current_file")
 
 
-@app.post("/monitor/compare", openapi_extra={
+PAIR_SCHEMA = {
     "requestBody": {"required": True, "content": {"multipart/form-data": {
         "schema": {"type": "object", "required": list(PAIR),
                    "properties": {k: {"type": "string", "format": "binary"} for k in PAIR}},
         "encoding": {k: {"contentType": "text/csv"} for k in PAIR},
     }}}
-})
+}
+
+
+@app.post("/monitor/compare", openapi_extra=PAIR_SCHEMA)
 async def compare_csv(request: HTTPRequest) -> Run:
     """Compare shared numeric features in two independent CSVs (5 MiB each)."""
     return await process_csv(request, PAIR)
+
+
+@app.post("/monitor/streams", openapi_extra=PAIR_SCHEMA)
+async def monitor_stream(request: HTTPRequest, dataset: str = Query(pattern=streams.IDENTIFIER),
+                         model: str = Query(pattern=streams.IDENTIFIER)) -> Run:
+    """Record one external prediction batch under an immutable reference."""
+    files = await upload.receive(request, PAIR)
+    run = await run_in_threadpool(streams.record, app.state.db, app.state.monitor, dataset,
+                                  model, files, app.state.hooks.url is not None)
+    app.state.hooks.notify(run)
+    return run
+
+
+@app.get("/monitor/streams")
+def stream_list(limit: int = Query(50, ge=1, le=200),
+                offset: int = Query(0, ge=0, le=2**63-1)) -> Page[StreamSnapshot]:
+    return streams.snapshots(app.state.db, limit, offset)
 
 
 async def process_csv(request, fields):
@@ -235,8 +255,13 @@ def report(run_id: int, format: Literal["md", "json"] = "md") -> Response:
 
 
 @app.get("/monitor/runs")
-def runs(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0, le=2**63-1)) -> Page[Run]:
-    return db.history(app.state.db, limit, offset)
+def runs(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0, le=2**63-1),
+         dataset: str | None = Query(None, pattern=streams.IDENTIFIER),
+         model: str | None = Query(None, pattern=streams.IDENTIFIER)) -> Page[Run]:
+    if (dataset is None) != (model is None):
+        raise HTTPException(422, "Provide dataset and model together.")
+    key = streams.source(dataset, model) if dataset else None
+    return db.history(app.state.db, limit, offset, key)
 
 
 @app.get("/drift/features/{run_id}")

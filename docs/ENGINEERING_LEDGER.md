@@ -568,3 +568,15 @@ remains APPROVED at `8999e3c`. Staging work started from `78c637e`.
 - Streamlit AppTest verified historical selection and no write requests.
   A local webhook test timed out once. The unchanged full rerun recorded
   239 passed, 1 skipped, 1 warning in 248.73s. Deployment remains paused.
+
+## DW-M043 | Independent dataset and regression-model monitoring
+
+- DW-M042 merged at 8107dbf. Added named prediction streams, scoped ingestion,
+  reference checksum pinning, filtered history and independent alert streaks.
+  Raw reference files must be supplied again. No model loading or promotion.
+- Streams compares predictions, drift and labeled MAE/RMSE, warning on
+  mismatched latest evaluation rows. Read the README for CSV requirements.
+- SQLite restart and concurrent registration, scope enforcement, partial
+  labels and Streamlit comparison tests passed. Full suite recorded
+  245 passed, 1 skipped, 1 warning in 136.93s. Live PostgreSQL and full
+  browser stack unverified. Frozen hashes unchanged. Deployment paused.

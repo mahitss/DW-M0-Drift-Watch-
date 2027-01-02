@@ -93,7 +93,7 @@ async def receive(request: Request, names: tuple[str, ...] = ("file",)) -> tuple
     return tuple(bytes(files[name]) for name in names)
 
 
-def parse_csv(raw: bytes, *, general=False) -> pd.DataFrame:
+def parse_csv(raw: bytes, *, general=False, numeric_only=False) -> pd.DataFrame:
     try:
         rows = csv.reader(io.StringIO(raw.decode("utf-8-sig"), newline=""), strict=True)
         names = next(rows, [])
@@ -119,7 +119,7 @@ def parse_csv(raw: bytes, *, general=False) -> pd.DataFrame:
                             raise ValueError
                         number = float(cell)
                     except ValueError:
-                        if not general:
+                        if not general or numeric_only:
                             raise
                         del columns[name]  # Text and mixed-type columns are not numeric.
                         continue
