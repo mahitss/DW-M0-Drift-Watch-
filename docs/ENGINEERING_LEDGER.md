@@ -528,3 +528,13 @@ remains APPROVED at `8999e3c`. Staging work started from `78c637e`.
 - EXPERIMENTAL only. Both serving hashes matched before and after the run.
   No change to thresholds, API or alerts. Local PostgreSQL-backed suite
   completed with 222 passed and one existing TestClient warning.
+
+## DW-M039 | Model B replay dashboard
+
+- DW-M038 merged at ea25e6e. Replayed the locked study and packaged aggregate
+  scores, scenario counts and reliability bins for the Failure Risk tab.
+- Across 627 pairs, the shadow model caught 96 of 164 failures versus 58
+  for frozen B. ECE5 fell from 0.173430 to 0.071977. Both missed all eight
+  gradual failures. Deployment remains paused and both model hashes match.
+- Streamlit AppTest covered empty history. Local pytest recorded 223 passed,
+  one opt-in PostgreSQL skip and one warning. No serving or alert changes.

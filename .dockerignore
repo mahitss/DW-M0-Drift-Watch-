@@ -8,6 +8,7 @@
 !backend/**/*.py
 !dashboard/
 !dashboard/**/*.py
+!dashboard/model_b_shadow.json
 !configs/
 !configs/config.yaml
 .venv*
