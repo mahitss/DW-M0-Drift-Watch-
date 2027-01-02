@@ -52,11 +52,20 @@ def main():
         page.get_by_text("Auto-refresh", exact=True).first.click()
         page.get_by_text("Auto-refresh paused", exact=False).first.wait_for()
         print("Live run #1 / automatic refresh / pause PASS")
-        for tab, label in [("Overview", "Markdown"), ("Alerts", "JSON")]:
+        for tab, label in [("Overview", "Markdown"), ("Alerts", "JSON"), ("Alerts", "PDF")]:
             page.get_by_role("tab", name=tab, exact=True).click()
             panel = page.get_by_role("tabpanel").filter(visible=True)
             with page.expect_download() as saved:
                 panel.get_by_role("button", name="Export " + label).click()
+            if label == "PDF":
+                from pypdf import PdfReader
+
+                reader = PdfReader(saved.value.path())
+                text = "\n".join(p.extract_text() for p in reader.pages)
+                assert saved.value.suggested_filename == "driftwatch-1.pdf"
+                assert "Drift evidence" in text and "Alert history" in text
+                print(tab, saved.value.suggested_filename, "PASS")
+                continue
             content = saved.value.path().read_text(encoding="utf-8")
             if label == "Markdown":
                 assert "Run 1" in content and "EXPERIMENTAL" in content

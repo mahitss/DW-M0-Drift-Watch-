@@ -5,7 +5,7 @@
 DriftWatch is a CPU-only monitoring workbench for hourly bike demand and
 numeric CSV comparisons. Replay a known incident or bring two files of
 your own. Each run records its evidence and decision together so you can
-export the same incident later in Markdown or JSON.
+export the same incident later in PDF, Markdown or JSON.
 
 [Architecture and interview demo](docs/ARCHITECTURE_AND_DEMO.md) ·
 [Security triage](docs/SECURITY.md) · [Release evidence](docs/RELEASE_REPORT.md)
@@ -341,12 +341,23 @@ Anomalies use complete rows and a training-only Isolation Forest fitted to
 the selected columns. Each upload is independent. Model B is unavailable.
 
 In **Overview** or **Alerts**, choose the run on the current page and click
-**Export Markdown** or **Export JSON**. The report includes the current
+**Export PDF**, **Export Markdown** or **Export JSON**. The report includes the current
 resolution timestamp. Treat downloaded reports as sensitive.
+
+PDF export automatically assembles a paginated A4 report in memory at
+download time. It uses stored evidence and the same recommendations as
+Alerts. It includes the ten most recent decisions for that source through
+the chosen run, with their current resolution times. Unnamed CSV comparisons
+share a source even across unrelated datasets. Use Streams for a distinct
+history per dataset and model. The report ranks drift by JS share and
+shows signed experimental risk effects separately when available.
+Characters outside the PDF font's Windows-1252 repertoire appear as
+Unicode escapes. Use JSON for original identifiers and full precision.
 
 HTTP clients can send one multipart field named `file` with type `text/csv`
 to `POST /monitor/upload`, then fetch `GET /monitor/runs/{run_id}/report?format=md`
-or use `format=json`. Both routes honor the existing key setting. Uploads and
+or use `format=pdf` or `format=json`. Downloads accept read or admin keys
+when authentication is enabled. Uploads and
 replays share the same quota with pair comparisons. The API retains aggregates
 and feature names only.
 

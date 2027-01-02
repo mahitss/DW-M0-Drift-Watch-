@@ -592,3 +592,15 @@ remains APPROVED at `8999e3c`. Staging work started from `78c637e`.
   smoke and live PostgreSQL were not run.
 - 249 passed, 1 skipped, 1 warning in 106.57s. Deployment remains paused.
   Frozen serving hashes unchanged.
+
+## DW-M045 | PDF incident reports
+
+- DW-M044 merged at 70b5d61. Overview and Alerts now generate an A4 PDF
+  on download. The API reads stored evidence and up to ten same-source
+  decisions through the chosen run. Current resolution times are included.
+- Rendered a synthetic report with Poppler and inspected the page. Verified
+  pagination, escaped identifiers, ranking, access scopes and missing scores.
+  Authenticated Chromium downloads passed in both tabs on loopback with
+  temporary SQLite. Full suite recorded 252 passed, 1 skipped, 1 warning
+  in 96.54s. PostgreSQL and Docker were not exercised.
+- Deployment paused. Frozen serving hashes unchanged.
