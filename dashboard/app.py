@@ -332,6 +332,107 @@ def shadow_risk():
                "detections, leaving probabilities unchanged. Lower Brier and ECE5 are better.")
 
 
+def reset_simulation():
+    st.session_state.update(sim_mode="Gradual", sim_intensity=0.0, sim_onset=25,
+                            sim_spikes=0, sim_seed=41)
+
+
+def playground():
+    import numpy as np
+    import yaml
+    from fastapi import HTTPException
+
+    from backend.upload import LIMIT, parse_csv
+    from src.drift.playground import demo, simulate
+
+    policy = yaml.safe_load((Path(__file__).resolve().parents[1] / "configs/config.yaml")
+                            .read_text(encoding="utf-8"))["drift_policy"]
+    minimum = policy["min_sample_size"]
+    st.markdown("### Drift playground  :blue-badge[SIMULATION]")
+    st.caption("Adjust a copy of one feature. No saved runs, model predictions, alerts or webhooks.")
+    controls, output = st.columns([1, 2.4], gap="medium")
+    with controls.container(border=True):
+        upload = st.file_uploader("Use your own CSV", type=["csv"], max_upload_size=5,
+                                  help="UTF-8 with unique headers. Text columns are ignored. "
+                                       "Exclude cnt, instant, casual and registered.")
+        if upload is None:
+            frame = demo()
+            st.caption("Built-in demo · 600 synthetic rows")
+        else:
+            if upload.size > LIMIT:
+                st.error("CSV exceeds 5 MiB.")
+                return
+            try:
+                frame = parse_csv(upload.getvalue(), general=True)
+            except HTTPException as exc:
+                st.error(exc.detail)
+                return
+            if len(frame) > 100_000:
+                st.error("Use up to 100,000 rows for interactive simulation.")
+                return
+            st.caption(f"{len(frame):,} rows · Numeric columns only · Original order")
+        feature = st.selectbox("Feature", frame.columns.tolist(), key="sim_feature")
+        mode = st.radio("Shift pattern", ["Gradual", "Sudden"], horizontal=True, key="sim_mode")
+        intensity = st.slider("Shift intensity (σ)", -4.0, 4.0, 1.5, .1, key="sim_intensity",
+                              help="Gradual shifts reach this level at the end. Sudden shifts apply it immediately.")
+        onset = st.slider("Shift starts at", 0, 90, 25, 5, format="%d%%", key="sim_onset")
+        rate = st.slider("Inject anomalies", 0, 20, 2, format="%d%%", key="sim_spikes")
+        st.caption("Spikes add or subtract 6 standard deviations anywhere in the series.")
+        seed = st.number_input("Random seed", 0, 999999, 41, key="sim_seed")
+        st.button("Reset to reference", on_click=reset_simulation, width="stretch")
+    with output:
+        ref = frame[feature]
+        try:
+            result = simulate(ref, policy, mode=mode, intensity=intensity, onset=onset,
+                              anomaly_pct=rate, seed=seed)
+        except ValueError as exc:
+            st.warning(str(exc))
+            return
+        stats = result.diagnostics
+        st.caption(f"{ref.count():,} observed · {ref.isna().sum():,} missing · "
+                   f"{len(result.spikes):,} injected spikes · Shift starts at row {result.start + 1:,}")
+        cards = st.columns(4)
+        cards[0].metric("KS decision", {"DRIFT": "Drift", "NO_DRIFT": "No drift",
+                                      "INSUFFICIENT_EVIDENCE": "Too few"}[stats["status"]])
+        for card, (label, field) in zip(cards[1:], [("KS distance", "statistic"), ("PSI", "psi"),
+                                                    ("Mean change", "delta")]):
+            value = result.values.mean() - ref.mean() if field == "delta" else stats[field]
+            card.metric(label, "—" if value is None else f"{value:.3g}")
+        if stats["q_value"] is None:
+            st.info(f"Insufficient evidence · The detector needs {minimum} observed values.")
+        else:
+            st.caption(f"Adjusted p = {stats['q_value']:.3g} · α = {policy['fdr_alpha']} · "
+                       "Paired copies share rows. Treat the test as a simulation diagnostic.")
+        trace, distribution = go.Figure(), go.Figure()
+        indices = np.linspace(0, len(ref)-1, min(len(ref), 3000), dtype=int)
+        spikes = result.spikes[:1000]
+        edges = np.histogram_bin_edges([min(ref.min(), result.values.min()),
+                                        max(ref.max(), result.values.max())], bins=40)
+        for name, values, color in [("Reference", ref, "#5683cd"),
+                                     ("Simulated", result.values, "#11998b")]:
+            trace.add_scatter(x=indices+1, y=values.iloc[indices], name=name, mode="lines",
+                              line=dict(color=color, width=1.8))
+            counts, _ = np.histogram(values.dropna(), bins=edges)
+            distribution.add_bar(x=(edges[1:]+edges[:-1])/2, y=counts, name=name,
+                                 marker_color=color, opacity=.7)
+        trace.add_vline(x=result.start+1, line_dash="dot", line_color="#929daa")
+        if len(spikes):
+            trace.add_scatter(x=spikes+1, y=result.values.iloc[spikes], name="Injected",
+                              mode="markers", marker=dict(color="#e58a35", symbol="diamond", size=8))
+        trace.update_xaxes(title="Row number")
+        distribution.update_layout(barmode="overlay")
+        distribution.update_yaxes(title="Observations")
+        for fig, title in [(trace, "Signal over rows"), (distribution, "Value distribution")]:
+            with st.container(border=True):
+                st.markdown(f"**{title}**")
+                fig.update_layout(height=265, margin=dict(t=35, l=5, r=12, b=5),
+                                  legend=dict(orientation="h", y=1.25))
+                st.plotly_chart(fig, width="stretch")
+        if len(ref) > len(indices) or len(result.spikes) > len(spikes):
+            st.caption("Signal preview limited to 3,000 rows and 1,000 spikes. "
+                       "The histogram and statistics use every observed value.")
+
+
 def badge(level):
     color = {"WARNING": "orange", "CRITICAL": "red", "INFO": "blue",
              "RECOVERY": "green", "NORMAL": "green"}.get(level, "gray")
@@ -395,8 +496,8 @@ with st.sidebar:
     first, run_page = history("/monitor/runs", "Runs")
 runs = run_page["items"]
 latest = first["items"][0] if first["items"] else None
-overview, drift, perf, risk, alerts, generalization = st.tabs(
-    ["Overview", "Data Drift", "Performance & Model A", "Failure Risk (Experimental)", "Alerts",
+overview, drift, lab, perf, risk, alerts, generalization = st.tabs(
+    ["Overview", "Data Drift", "Playground", "Performance & Model A", "Failure Risk (Experimental)", "Alerts",
      "Generalization Benchmark"], key="workspace", on_change="rerun")
 if overview.open or perf.open:
     models = {m["name"]: m for m in api("/models")}
@@ -585,6 +686,10 @@ if alerts.open:
                     if right.button("Resolve", key=f"resolve_{event['id']}"):
                         api(f"/alerts/{event['id']}/resolve", {})
                         st.rerun()
+
+if lab.open:
+    with lab:
+        playground()
 
 if generalization.open:
     with generalization:
